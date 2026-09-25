@@ -35,6 +35,37 @@ export type Scenes = {
     goals: ContextualValues;
 };
 
+/**
+ * Scenes are declared as a value so that the scene names survive to runtime (see docs/SPEC.md D-17).
+ * `withValues<T>()` carries the type of the associated values; `empty` marks a scene without them.
+ * Both are `{}` at runtime — only the keys matter.
+ *
+ * ```
+ * export const SignInScenes = {
+ *     basics: { userInputs: withValues<{ id: string }>(), confirm: empty }
+ *     , alternatives: empty
+ *     , goals: { success: withValues<{ id: string }>() }
+ * } satisfies Scenes;
+ * export type SignInScenes = typeof SignInScenes;
+ * ```
+ */
+export const empty: Empty = Object.freeze({}) as Empty;
+export const withValues = <T extends object>(): T => Object.freeze({}) as T;
+
+export class UnknownScene extends Error {
+    constructor(scene: string, course: Courses, domain?: string, usecase?: string) {
+        const where = (domain !== undefined && usecase !== undefined) ? `${ domain }.${ usecase }.${ course }` : course;
+        super(`Unknown scene "${ scene }" in ${ where }.`);
+    }
+}
+
+/** Throws unless `scene` is declared in `scenes[course]`. Scenes come from the Scenario subclass's `static scenes`. */
+const assertScene = (scenes: Scenes, course: Courses, scene: string, domain?: string, usecase?: string): void => {
+    if (!Object.prototype.hasOwnProperty.call(scenes[course], scene)) {
+        throw new UnknownScene(scene, course, domain, usecase);
+    }
+};
+
 // Convert Scenes into Discriminated Union like { scene: "...", ... }
 export type Context<Z extends Scenes, Directive = null> = {
     readonly [K in keyof Flatten<Z>]: K extends `${ infer C }.${ infer S }`
@@ -57,17 +88,19 @@ type SceneFactory<Z extends Scenes, C extends Courses> = Z[C] extends Empty
         [K in keyof Z[C]]: K
     };
 
-const SceneFactory = class SceneFactory {
-    constructor() {
+const SceneFactory = class SceneFactory<C extends Courses> {
+    constructor(scenes: Scenes, course: C) {
         return new Proxy(this, {
             get(target, prop, receiver) { // prop = scene
-                return ((typeof prop === "string") && !(prop in target))
-                    ? prop
-                    : Reflect.get(target, prop, receiver);
+                if ((typeof prop === "string") && !(prop in target)) {
+                    assertScene(scenes, course, prop);
+                    return prop;
+                }
+                return Reflect.get(target, prop, receiver);
             }
         });
     }
-} as new <Z extends Scenes, C extends Courses>() => SceneFactory<Z, C>;
+} as new <Z extends Scenes, C extends Courses>(scenes: Z, course: C) => SceneFactory<Z, C>;
 
 type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C] extends Empty
     ? Empty // for empty alternatives
@@ -83,20 +116,27 @@ type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C
  * of a usecase scenario. This is used to create the context for the next scene.
  */
 const ContextFactory = class ContextFactory<C extends Courses> {
-    constructor(course: C) {
+    constructor(scenes: Scenes, course: C) {
         return new Proxy(this, {
             get(target, prop, receiver) { // prop = scene
-                return ((typeof prop === "string") && !(prop in target))
-                    ? (withValues?: ContextualValues) => {
+                if ((typeof prop === "string") && !(prop in target)) {
+                    assertScene(scenes, course, prop);
+                    return (withValues?: ContextualValues) => {
                         return Object.freeze(Object.assign(withValues || {}, { "scene" : prop, course }));
-                    }
-                    : Reflect.get(target, prop, receiver);
+                    };
+                }
+                return Reflect.get(target, prop, receiver);
             }
         });
     }
-} as new <Z extends Scenes, C extends Courses, Directive = null>(course: C) => ContextFactory<Z, C, Directive>;
+} as new <Z extends Scenes, C extends Courses, Directive = null>(scenes: Z, course: C) => ContextFactory<Z, C, Directive>;
 
-type UsecaseScenarios<D extends string> = { [U in string] : new (domain: D, usecase: U, id: string) => Scenario<NOCARE, NOCARE> };
+/**
+ * A Scenario subclass must expose its scenes as `static readonly scenes` so that
+ * the factories can validate scene names at runtime (see docs/SPEC.md D-17).
+ */
+type ScenarioConstructor<D extends string, U extends string> = (new (domain: D, usecase: U, id: string) => Scenario<NOCARE, NOCARE>) & { readonly scenes: Scenes };
+type UsecaseScenarios<D extends string> = { [U in string] : ScenarioConstructor<D, U> };
 export type DomainRequirements = { [D in string] :  UsecaseScenarios<D> };
 
 type DomainKeys<R extends DomainRequirements> = {
@@ -127,17 +167,19 @@ type SceneFactoryAdapter<R extends DomainRequirements, D extends keyof R, U exte
     ? Empty // for Empty alternative
     : SceneFactory<InferScenes<R, D, U>, C>;
 
-const SceneFactoryAdapter = class SceneFactoryAdapter {
-    constructor() {
+const SceneFactoryAdapter = class SceneFactoryAdapter<C extends Courses> {
+    constructor(scenes: Scenes, course: C, domain: string, usecase: string) {
         return new Proxy(this, {
             get(target, prop, receiver) { // prop = scene
-                return ((typeof prop === "string") && !(prop in target))
-                    ? prop
-                    : Reflect.get(target, prop, receiver);
+                if ((typeof prop === "string") && !(prop in target)) {
+                    assertScene(scenes, course, prop, domain, usecase);
+                    return prop;
+                }
+                return Reflect.get(target, prop, receiver);
             }
         });
     }
-} as new <R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses>() => SceneFactoryAdapter<R, D, U, C>;
+} as new <R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses>(scenes: InferScenes<R, D, U>, course: C, domain: D, usecase: U) => SceneFactoryAdapter<R, D, U, C>;
 
 export type StringKeyof<T> = Extract<keyof T, string>;
 
@@ -168,14 +210,19 @@ export class Scenario<Z extends Scenes, Directive = null> {
         this.domain = domain;
         this.usecase = usecase;
         this.id = id;
+        // The subclass declares its scenes as `static readonly scenes` (see docs/SPEC.md D-17).
+        const scenes = (new.target as unknown as { scenes?: Z }).scenes;
+        if (scenes === undefined) {
+            throw new Error(`${ new.target.name } must declare "static readonly scenes".`);
+        }
         this.keys = {
-            basics: new SceneFactory<Z, Basics>()
-            , alternatives: new SceneFactory<Z, Alternatives>()
-            , goals: new SceneFactory<Z, Goals>()
+            basics: new SceneFactory<Z, Basics>(scenes, "basics")
+            , alternatives: new SceneFactory<Z, Alternatives>(scenes, "alternatives")
+            , goals: new SceneFactory<Z, Goals>(scenes, "goals")
         };
-        this.basics = new ContextFactory<Z, Basics, Directive>("basics");
-        this.alternatives = new ContextFactory<Z, Alternatives, Directive>("alternatives");
-        this.goals = new ContextFactory<Z, Goals, Directive>("goals");
+        this.basics = new ContextFactory<Z, Basics, Directive>(scenes, "basics");
+        this.alternatives = new ContextFactory<Z, Alternatives, Directive>(scenes, "alternatives");
+        this.goals = new ContextFactory<Z, Goals, Directive>(scenes, "goals");
     }
 
     next<A extends IActor<NOCARE>>(to: Context<Z, Directive>, actor: A): Promise<Context<Z, Directive>> {
@@ -422,12 +469,16 @@ type ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends 
  * held by the Robustive instance. This is used to create an instance of the usecase
  * to be executed.
  */
+type TypedScenarioConstructor<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> =
+    (new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) & { readonly scenes: InferScenes<R, D, U> };
+
 const ScenarioFactory = class ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses> {
-    constructor(domain: D, usecase: U, course: C, scenario: new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) {
+    constructor(domain: D, usecase: U, course: C, scenario: TypedScenarioConstructor<R, D, U>) {
         return new Proxy(this, {
             get(target, prop, receiver) {
-                return ((typeof prop === "string") && !(prop in target))
-                    ? (...args: unknown[]) => {
+                if ((typeof prop === "string") && !(prop in target)) {
+                    assertScene(scenario.scenes, course, prop, String(domain), String(usecase));
+                    return (...args: unknown[]) => {
                         let withValues: ContextualValues | undefined;
                         let id: string | undefined;
                         const a0 = args[0];
@@ -443,12 +494,13 @@ const ScenarioFactory = class ScenarioFactory<R extends DomainRequirements, D ex
                         const s = new scenario(domain, usecase, id);
                         const usecaseImple = new UsecaseImple<R, D, U>(id, domain, usecase, context, s);
                         return Object.freeze(Object.assign(usecaseImple, { "domain": domain, "name" : usecase, "scene": prop, course }));
-                    }
-                    : Reflect.get(target, prop, receiver);
+                    };
+                }
+                return Reflect.get(target, prop, receiver);
             }
         });
     }
-} as new <R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses>(domain: D, usecase: U, course: C, scenario: new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) => ScenarioFactory<R, D, U, C>;
+} as new <R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses>(domain: D, usecase: U, course: C, scenario: TypedScenarioConstructor<R, D, U>) => ScenarioFactory<R, D, U, C>;
 
 export class CourseSelector<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> {
     readonly keys: {
@@ -460,11 +512,11 @@ export class CourseSelector<R extends DomainRequirements, D extends keyof R, U e
     readonly alternatives: ScenarioFactory<R, D, U, Alternatives>;
     readonly goals: ScenarioFactory<R, D, U, Goals>;
 
-    constructor(domain: D, usecase: U, scenario: new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) {
+    constructor(domain: D, usecase: U, scenario: TypedScenarioConstructor<R, D, U>) {
         this.keys = {
-            basics: new SceneFactoryAdapter<R, D, U, Basics>()
-            , alternatives: new SceneFactoryAdapter<R, D, U, Alternatives>()
-            , goals: new SceneFactoryAdapter<R, D, U, Goals>()
+            basics: new SceneFactoryAdapter<R, D, U, Basics>(scenario.scenes, "basics", domain, usecase)
+            , alternatives: new SceneFactoryAdapter<R, D, U, Alternatives>(scenario.scenes, "alternatives", domain, usecase)
+            , goals: new SceneFactoryAdapter<R, D, U, Goals>(scenario.scenes, "goals", domain, usecase)
         };
         this.basics = new ScenarioFactory<R, D, U, Basics>(domain, usecase, "basics", scenario);
         this.alternatives = new ScenarioFactory<R, D, U, Alternatives>(domain, usecase, "alternatives", scenario);
@@ -487,7 +539,8 @@ export const UsecaseSelector = class UsecaseSelector<R extends DomainRequirement
         return new Proxy(this, {
             get(target, prop, receiver) { // prop = usecase
                 return ((typeof prop === "string") && usecaseKeys.includes(prop))
-                    ? new CourseSelector<R, D, StringKeyof<UsecaseScenarios<D>>>(domain, prop, scenarioConstructors[prop])
+                    // The generic parameters are erased here; the concrete scenes type is recovered by the public cast below.
+                    ? new CourseSelector<R, D, StringKeyof<UsecaseScenarios<D>>>(domain, prop, scenarioConstructors[prop] as TypedScenarioConstructor<R, D, StringKeyof<UsecaseScenarios<D>>>)
                     : Reflect.get(target, prop, receiver);
             }
         });
@@ -535,7 +588,17 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             }
         });
     }
-} as new <R extends DomainRequirements>(requirements: R) => Robustive<R>;
+} as new <R extends DomainRequirements>(requirements: R & ConsistentRequirements<R>) => Robustive<R>;
+
+/**
+ * Rejects a Scenario whose `static scenes` disagrees with the `Z` of `Scenario<Z>`:
+ * such an entry collapses to `never`, so the requirements no longer type-check (see docs/SPEC.md D-17).
+ */
+export type ConsistentRequirements<R extends DomainRequirements> = {
+    [D in keyof R]: {
+        [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U> } ? R[D][U] : never
+    }
+};
 
 export type AllUsecases<R extends DomainRequirements, D extends keyof R> = {
     [U in keyof R[D]] : Usecase<R, D, U>

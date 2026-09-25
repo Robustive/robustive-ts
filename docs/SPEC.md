@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-09-20
+最終更新: 2026-09-25
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -20,7 +20,7 @@
 
 - UI レイヤの提供。シナリオの実行結果（`InteractResult`）をどう画面に反映するかは利用側の責務。
 - HTTP フレームワークとの統合。かつて `packages/express` が担っていたが削除済みで、復活させない（→ D-4, D-8）。
-- ランタイムのバリデーション。`Context` の妥当性は型でしか守らない。実行時チェックは入れない。
+- `Context` の値の形のランタイムバリデーション。実行時に検証するのはシーン名の存在だけ（→ D-17）で、associated values の形は型でしか守らない。
 - DI コンテナ、状態管理ストア。`Scenario` の依存注入は利用側が `delegate` で行う。
 
 ## 2. 要件
@@ -29,7 +29,8 @@
 
 | ID | 要件 | 優先度 |
 |---|---|---|
-| R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として型で宣言できる | 必須 |
+| R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として宣言できる。宣言は `const` オブジェクトで書き、型は `typeof` で導く（→ D-17） | 必須 |
+| R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -66,6 +67,9 @@ DomainRequirements（利用側が宣言）
 ### 3.2 データモデル
 
 - `Scenes` = `{ basics, alternatives, goals }`、各コースは `Record<シーン名, オブジェクト>`。値が `Empty` のシーンは associated values なし。
+- シーン定義は値として書く（→ D-17）。`withValues<T>()` が associated values の型 `T` を運び、`empty` が `Empty` を表す。実行時の値はどちらも `{}` で、キー名だけが実体として残る。`satisfies Scenes` で形を縛り、`type XScenes = typeof XScenes` で型を導く。
+- `Scenario` のサブクラスは `static readonly scenes` にその値を持つ。`DomainRequirements` がコンストラクタ型としてこれを要求し、`Robustive` の引数型は `static scenes` の型と `Scenario<Z>` の `Z` が一致することまで検査する（`ConsistentRequirements`）。
+- Proxy 系ファクトリ（`ScenarioFactory` / `ContextFactory` / `SceneFactory`）は、アクセスされたシーン名が `scenes[course]` のキーに無ければ `UnknownScene` を throw する。`ScenarioFactory` はコンストラクタの static から、`Scenario` 内の2つは `new.target` から値を得る。
 - `Context<Z, Directive>` = `Scenes` を平坦化して作る Discriminated Union。判別子は `scene`、コース情報は `course`。`Flatten` / `PreFlatten` が `"course.scene"` のキーに展開して重複シーン名を区別する。`alternatives` が `Empty` のときはキーごと落ちる。
 - `InteractResult` = `success` / `failure` の判別付きユニオン。所要時間、経路、最終シーン（失敗時は失敗シーン）を持つ。
 - `UsecaseImple` は `Object.freeze` されるため、現在コンテキストはインスタンス外の `WeakMap`（`currentContextStore`）に保持する。
@@ -93,6 +97,7 @@ DomainRequirements（利用側が宣言）
 - 却下した案: ビルド時のコード生成（利用側にジェネレータ実行を強いる）、プレーンなメソッド + 文字列引数（補完も網羅性検査も効かない）。
 - 代償: 型注釈とクラス実装が二重管理になる。両方を対で直すこと（CLAUDE.md に明記済み）。
 - 覆す条件: TypeScript が Proxy のキー型を実装から推論できるようになったとき。
+- 追記（2026-09-25）: D-17 でシーン名が実行時に列挙できるようになったため、「実行時にプロパティを列挙・生成できない」という前提は崩れた。Proxy を plain object に置き換える案は TASK-TREE T-12 として積んである。着手するまでは Proxy 構造を維持する。
 
 ### D-2: コースを basics / alternatives / goals の3つに固定する
 
@@ -234,6 +239,25 @@ DomainRequirements（利用側が宣言）
   - `gh` は `ubuntu-latest` に同梱されているので追加インストールは不要。`GH_TOKEN` に `github.token` を渡すだけでよい。
 - 適用範囲: 次にタグを push するときから。`v1.2.0` は既にタグを push した後なので遡って作られず、Release は手動で作る。
 - 関連: リリースノートの中身は将来 `CHANGELOG.md`（→ TASK-TREE T-9）と重複しうる。どちらを正とするかは T-9 で決める。
+
+### D-17: シーン定義は値で書き、型は typeof で導く
+
+- 日付: 2026-09-25
+- 決定: `Scenes` は `const` オブジェクトとして書く。associated values を持つシーンは `withValues<T>()`、持たないシーンは `empty` で表し、`satisfies Scenes` で形を縛って `type XScenes = typeof XScenes` で型を導く。`Scenario` のサブクラスは `static readonly scenes = XScenes` を必須で持ち、`DomainRequirements` の型がこれを要求する。Proxy 系ファクトリはアクセスされたシーン名を `scenes[course]` のキーと照合し、無ければ `UnknownScene` を throw する。
+- 経緯: 「`ScenarioFactory` の中で scene が正当か検証できるか」という問いから。型は実行時に消えるので、`type XScenes = {...}` のままでは照合する相手が実行時に存在しない。
+- 理由: 値から型を導けば、定義は1箇所のまま実行時にキー一覧を持てる。ペイロードの型は `withValues<T>()` の型引数が運ぶので、型としての表現力は従来と変わらない。
+- 却下した案:
+  - 型定義はそのまま、手書きの値を `SceneKeysOf<Z>` で検査する — 型と値の二重記述になる。漏れはコンパイラが検出するが、書く手間は残る。
+  - typia 等のトランスフォーマで `keyof` を配列に展開する — 利用側の tsc / vite にプラグインの組み込みを強いる。ライブラリの公開 API として採れない。
+  - Compiler API によるコード生成 — 生成物の管理と、型を直したのに生成を忘れる事故への対策が要る。
+  - `static scenes` を任意にして、無ければ検証しない — 後方互換は保てるが、検証の有無がユースケースごとにまちまちになり、実行時の性質が定義の書き方に依存してしまう。
+- 不正アクセス時の挙動: throw を選んだ。`undefined` を返す案（通常のプロパティ欠落と同じ振る舞い）は、呼び出し時の `TypeError: ... is not a function` になり、誤字が原因だと分かりにくい。
+- 代償と注意:
+  - **破壊的変更**。既存の `type XScenes = {...}` と、`static scenes` を持たない `Scenario` サブクラスは型エラーになる。次のリリースは 2.0.0（major）。
+  - 実行時の値は常に `{}` なので、検証できるのはシーン名の集合だけ。associated values の形は従来どおり型検査のみ（→ 1.3）。
+  - Proxy は文字列キーを全てシーン名として解釈するため、`then` や `toJSON` へのアクセスも throw する。`this.basics` や `U.domain.usecase.basics` を `await` したり `JSON.stringify` したりしないこと。この歪みは Proxy を plain object に置き換えれば消える（→ T-12）。
+- 検証: `test/scenes.test.ts` で、正当なシーン名は通ること・不正なシーン名は `ScenarioFactory` / `ContextFactory` / `SceneFactory` のいずれでも `UnknownScene` で throw すること。`test/scenes.test-d.ts` で、`typeof` が従来の型定義と同じ形になること・`static scenes` の無いクラスと `Scenario<Z>` と食い違う `static scenes` を `Robustive` が拒否すること。
+- 関連: D-1 の前提（実行時にキーを列挙できない）が崩れたため、Proxy の置き換えを T-12 として積んだ。
 
 ## 5. 未決事項
 

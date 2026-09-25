@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-09-20
+最終更新: 2026-09-25
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし — マイルストーン 1 は完了。次にバージョンを上げるときは T-9（CHANGELOG）から着手する
+T-11 — シーン定義を値で書く形へ切り替える（ブランチ `feature/scenes-as-values`）。破壊的変更なので次のリリースは 2.0.0。バージョンを上げるときは T-9（CHANGELOG）を先に
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -87,6 +87,19 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [ ] T-9.3 `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` も更新する」をリリース手順として追加する。ここを書かないと次回また忘れる
   - [ ] T-9.5 Release ノート（`--generate-notes` の自動生成）と CHANGELOG のどちらを正とするか決める → SPEC D-16
   - [ ] T-9.4 公開パッケージに同梱するかを決める（`package.json` の `files` は現在 `dist` と `types` のみ。README と LICENSE は npm が自動で入れるが、CHANGELOG は入らない）
+- [~] **T-11** シーン定義を `const` オブジェクトで書き、型は `typeof` で導く形へ切り替える → SPEC D-17, R-1, R-11
+  - [x] T-11.1 方針を決定（2026-09-25）: `static scenes` は必須（破壊的変更、次は 2.0.0）、Proxy は維持して検証だけ足す（置き換えは T-12）、不正なシーン名は throw、ヘルパー名は `empty` / `withValues<T>()` → SPEC D-17
+  - [x] T-11.2 SPEC を改訂: 1.3 / R-1 / R-11 / 3.2 / D-1 追記 / D-17
+  - [x] T-11.3 `src/usecase.ts`: `empty` / `withValues` / `UnknownScene` を追加。`DomainRequirements` のコンストラクタ型に `static scenes` を要求し、`Robustive` の引数型 `ConsistentRequirements` で `Scenario<Z>` との一致を検査。`ScenarioFactory` / `SceneFactoryAdapter` / `ContextFactory` / `SceneFactory` の4つの Proxy にシーン名の照合を追加。`Scenario` は `new.target.scenes` が無ければ生成時に throw
+  - [x] T-11.4 `src/index.ts` の export を更新（`empty` / `withValues` / `UnknownScene` / `ConsistentRequirements`）
+  - [x] T-11.5 `test/fixtures.ts` を新形式へ。`test/scenes.test.ts`（12件）と `test/scenes.test-d.ts`（7件）を追加。`alternatives` は `empty` でも `{}` でも通ることを型テストで確認
+  - [x] T-11.6 README と `test/readme.test-d.ts` を新形式へ。`SignIn` 定数（文字列の enum 代わり）は廃止し、`case` は文字列リテラルに
+  - [x] T-11.7 `yarn lint` / `yarn test`（7ファイル・63件）/ `yarn build` を通した。`types/usecase.d.ts` に `empty` / `withValues` / `UnknownScene` と `scenes` 要求が現れることを確認
+  - [ ] T-11.8 `feature/scenes-as-values` をレビューして master へマージする。リリースは T-9（CHANGELOG）とバージョン 2.0.0 の設定を経てから
+- [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
+  - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
+  - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
+  - 着手条件: T-11 のリリース後。API の見た目は変えないので patch / minor で出せる見込みだが、着手時に SPEC へ決定記録を足す
 
 
 ## 完了済み
