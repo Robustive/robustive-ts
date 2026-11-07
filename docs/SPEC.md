@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-09-25
+最終更新: 2026-11-07
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -257,6 +257,7 @@ DomainRequirements（利用側が宣言）
   - 実行時の値は常に `{}` なので、検証できるのはシーン名の集合だけ。associated values の形は従来どおり型検査のみ（→ 1.3）。
   - Proxy は文字列キーを全てシーン名として解釈するため、`then` や `toJSON` へのアクセスも throw する。`this.basics` や `U.domain.usecase.basics` を `await` したり `JSON.stringify` したりしないこと。この歪みは Proxy を plain object に置き換えれば消える（→ T-12）。
 - 検証: `test/scenes.test.ts` で、正当なシーン名は通ること・不正なシーン名は `ScenarioFactory` / `ContextFactory` / `SceneFactory` のいずれでも `UnknownScene` で throw すること。`test/scenes.test-d.ts` で、`typeof` が従来の型定義と同じ形になること・`static scenes` の無いクラスと `Scenario<Z>` と食い違う `static scenes` を `Robustive` が拒否すること。
+- 検討した懸念（2026-11-07）: 値にするとシーン名がバンドルに残り、外部から遷移の全体像が読めるのではないか。結論は「変更前から残っていた」。`case "scene"` の文字列、`this.basics.scene` のプロパティ名、実行中の `Context` の `scene` はいずれも型ではなく実行時の値で、minifier も既定ではプロパティ名を短縮しない。増えた露出は未参照のシーン名と、一覧が1箇所にまとまることだけ。守るべきはシーン名ではなく、認可やトークン検証などの判断がサーバ側で行われていること。名前を隠す方向（短いコードへの置き換え、プロパティ名の mangle）は採らない。
 - 関連: D-1 の前提（実行時にキーを列挙できない）が崩れたため、Proxy の置き換えを T-12 として積んだ。
 
 ## 5. 未決事項
