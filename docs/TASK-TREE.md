@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-09-25
+最終更新: 2026-12-14
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -99,6 +99,8 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
+  - あわせて塞ぐ抜け（2026-12-14 に判明）: 今の Proxy は `prop in target` を先に見るので、`toString` / `constructor` / `hasOwnProperty` など `Object.prototype` にある名前はシーン名として照合されず、throw せずに継承した関数が返る。型の上では到達しないが、道の文字列などを動的に `U[d][u][course][scene]` へ通すと `UnknownScene` にならない。plain object 化するときは `Object.create(null)` で組むか、`Object.hasOwn` で引く形にして、宣言したシーン名だけが見えるようにする。それまでは、信頼できない入力は Proxy に通さず `static scenes` を `Object.hasOwn` で直接照らすこと（README に書くかは着手時に決める）
+  - 関連: robustive-java-poc の `docs/handoff/ts-backend-fixes.md` 項目1（コース違いの道）の案3は T-11 で満たした。利用側の入口での照合は `prototype-boilerplate` の作業
   - 着手条件: T-11 のリリース後。API の見た目は変えないので patch / minor で出せる見込みだが、着手時に SPEC へ決定記録を足す
 
 
