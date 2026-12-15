@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-11-07
+最終更新: 2026-12-15
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -170,6 +170,7 @@ DomainRequirements（利用側が宣言）
 - 決定: `interactedBy` の再帰は `lastScene.course === "goals" || lastScene.directive` で止まる。
 - 理由: 通常の終了はゴール到達。`directive` は利用側が定義する中断シグナル（確認ダイアログ待ちなど、シナリオの外に制御を返したい場合）のための脱出口。
 - 注意: `directive` は truthy 判定なので、`0` や空文字を directive 値に使うと中断されない。
+- 当初の動機（2026-12-15、利用者の記憶から追記）: バックエンドでシナリオを実行している途中で、フロントエンドへレスポンスを返すために作った。シナリオの途中のシーン（ゴールではない）で `withDirective(次のシーン, ResponseDirective.responseWith({ statusCode }))` を返すと再帰が止まり、入口（HTTP ハンドラ）が `lastSceneContext.directive` を読んでレスポンスを組み立てる。つまり directive は「中断」であると同時に「止めたあと呼び出し側が何をすべきかの指示」を運ぶ。利用側では `SwiftEnum` で `responseWith` / `hasResponded` / `interrupted` のようなケースを定義して使っている。`SwiftEnum` のケースはオブジェクトなので常に truthy で、上の注意には当たらない。
 
 ### D-10: テストは Vitest で書く（ランタイムと型の両方）
 
