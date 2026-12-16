@@ -570,12 +570,26 @@ export type Robustive<R extends DomainRequirements> = Record<"keys", DomainKeys<
  */
 export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string) => Usecase<R, NOCARE, NOCARE> | undefined;
 
+const reservedDomainNames: readonly string[] = ["keys", "typeGuards", "usecaseFrom"] satisfies ReservedDomainNames[];
+type ReservedDomainNames = "keys" | "typeGuards" | "usecaseFrom";
+
+export class ReservedDomainName extends Error {
+    constructor(domain: string) {
+        super(`"${ domain }" cannot be used as a domain name because Robustive has a member of the same name.`);
+    }
+}
+
 export const Robustive = class _Robustive<R extends DomainRequirements> {
     readonly keys: DomainKeys<R>;
     readonly typeGuards: Robustive<R>["typeGuards"];
     readonly usecaseFrom: UsecaseFrom<R>;
     constructor(requirements: R) {
         const domainKeys = Object.keys(requirements);
+        // The proxy below resolves domain names first, so such a domain would hide the member of the same name (see docs/SPEC.md D-18).
+        const reserved = domainKeys.find(domain => reservedDomainNames.includes(domain));
+        if (reserved !== undefined) {
+            throw new ReservedDomainName(reserved);
+        }
         this.keys = domainKeys.reduce<Record<string, string>>((keys, domain) => {
             keys[domain] = domain;
             return keys;
@@ -617,11 +631,12 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
 } as new <R extends DomainRequirements>(requirements: R & ConsistentRequirements<R>) => Robustive<R>;
 
 /**
- * Rejects a Scenario whose `static scenes` disagrees with the `Z` of `Scenario<Z>`:
- * such an entry collapses to `never`, so the requirements no longer type-check (see docs/SPEC.md D-17).
+ * Rejects a Scenario whose `static scenes` disagrees with the `Z` of `Scenario<Z>` (see docs/SPEC.md D-17),
+ * and a domain named after a member of Robustive (see docs/SPEC.md D-18):
+ * such an entry collapses to `never`, so the requirements no longer type-check.
  */
 export type ConsistentRequirements<R extends DomainRequirements> = {
-    [D in keyof R]: {
+    [D in keyof R]: D extends ReservedDomainNames ? never : {
         [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U> } ? R[D][U] : never
     }
 };

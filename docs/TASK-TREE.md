@@ -103,6 +103,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-13.4 README に使い方と、利用側が受け持つこと（`directive` を捨てる、など）を書き、`test/readme.test-d.ts` に写した
   - [x] T-13.5 `yarn lint` / `yarn test`（9ファイル・92件）/ `yarn build` を通した
   - [x] T-13.6 robustive-java への返事と、利用側の置き換え手順を `docs/handoff/usecase-from.md` に書いた。利用側のリポジトリは直していない
+  - [x] T-13.8 `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを拒否する（2026-12-16 に追加）。実行時は `ReservedDomainName` を throw、型は `ConsistentRequirements` で拒否。`yarn lint` / `yarn test`（9ファイル・97件）/ `yarn build` を通した → SPEC D-18, R-13
   - [ ] T-13.7 T-11.8 と合わせてレビューし、master へマージする
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める

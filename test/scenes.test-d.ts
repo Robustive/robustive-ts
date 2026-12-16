@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { describe, expectTypeOf, it } from "vitest";
 import { Context, empty, Empty, Robustive, Scenario, Scenes, withValues } from "../src/index.js";
-import { requirements, SignInScenes } from "./fixtures.js";
+import { requirements, SignInScenario, SignInScenes } from "./fixtures.js";
 
 /**
  * 値から導いた型が、従来の手書きの型定義と同じ形になること。
@@ -72,6 +72,13 @@ describe("DomainRequirements と static scenes", () => {
 
         // @ts-expect-error static scenes と Scenario<Z> が一致しない
         new Robustive<typeof mismatched>(mismatched);
+    });
+
+    it("Robustive のメンバーと同じ名前のドメインは拒否する（→ docs/SPEC.md D-18）", () => {
+        const reserved = { usecaseFrom: { signIn: SignInScenario } };
+
+        // @ts-expect-error usecaseFrom はドメイン名に使えない
+        new Robustive<typeof reserved>(reserved);
     });
 
     it("一致していれば受け入れる", () => {

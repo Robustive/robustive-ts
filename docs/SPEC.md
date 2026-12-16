@@ -32,6 +32,7 @@
 | R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として宣言できる。宣言は `const` オブジェクトで書き、型は `typeof` で導く（→ D-17） | 必須 |
 | R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
 | R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す（→ D-18） | 必須 |
+| R-13 | `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを、型と実行時（`ReservedDomainName`）の両方で拒否する（→ D-18） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -289,9 +290,9 @@ DomainRequirements（利用側が宣言）
   - `find`（シナリオを引く）と `entry`（Usecase を作る）の2段に分ける — 利用側が欲しいのは `Usecase` だけで、間のシナリオを触る用が無い。
   - 1.x にも入れる（1.3.0）— 照合の相手である `static scenes` が 1.x には無い（→ D-17）。2.0.0 だけに入れる。
 - 代償と注意:
-  - `usecaseFrom` という名前のドメインを宣言すると、Proxy がドメインを先に返すので、このメソッドは隠れる（`keys` / `typeGuards` と同じ扱い）。
+  - `keys` / `typeGuards` / `usecaseFrom` はドメイン名に使えない（2026-12-16 に追加）。Proxy はドメイン名を先に見るので、これらの名前のドメインを宣言すると、同名のプロパティが隠れて `R.usecaseFrom` が関数でなくなる。外から差し替えられる経路ではない（ドメイン名はソースコードで決まる）が、最初の呼び出しまで気付けないので、`new Robustive(...)` の時点で `ReservedDomainName` を throw する。型の上でも `ConsistentRequirements` が `never` に潰して拒否する。`keys` / `typeGuards` を今まで断っていなかったので挙動の変更だが、2.0.0 に含める。
   - Java 版（robustive-java）とは形が違う。Java 版は委譲の入口を実行する形で、こちらは作るだけ。
-- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型。
+- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型。予約された名前のドメインは `test/robustive.test.ts`（throw）と `test/scenes.test-d.ts`（型エラー）で見る。
 
 ## 5. 未決事項
 

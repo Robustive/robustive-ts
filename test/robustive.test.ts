@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Robustive } from "../src/index.js";
+import { ReservedDomainName, Robustive } from "../src/index.js";
 import { FailingScenario, Requirements, requirements, SignInScenario } from "./fixtures.js";
 
 const U = new Robustive<Requirements>(requirements);
@@ -63,5 +63,24 @@ describe("typeGuards", () => {
         const scenario = new SignInScenario("authentication", "authorizedSignIn", "id");
 
         expect(U.typeGuards.authentication.authorizedSignIn(scenario)).toBe(false);
+    });
+});
+
+describe("予約されたドメイン名", () => {
+    // 型でも拒否される（→ test/scenes.test-d.ts）ので、実行時の検査は型を外して通す
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type Loose = any;
+
+    it.each(["keys", "typeGuards", "usecaseFrom"])("%s という名前のドメインは、生成の時点で ReservedDomainName を throw する（→ docs/SPEC.md D-18）", (name) => {
+        const reserved = { authentication: requirements.authentication, [name]: { signIn: SignInScenario } };
+
+        expect(() => new Robustive(reserved as Loose)).toThrow(ReservedDomainName);
+        expect(() => new Robustive(reserved as Loose)).toThrow(`"${ name }" cannot be used as a domain name`);
+    });
+
+    it("ユースケース名には使える", () => {
+        const fine = { authentication: { keys: SignInScenario, usecaseFrom: SignInScenario } };
+
+        expect(() => new Robustive<typeof fine>(fine)).not.toThrow();
     });
 });
