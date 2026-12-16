@@ -249,7 +249,7 @@ DomainRequirements（利用側が宣言）
   - `--verify-tag` を付けて、タグが存在しない場合は失敗させる。
   - `gh` は `ubuntu-latest` に同梱されているので追加インストールは不要。`GH_TOKEN` に `github.token` を渡すだけでよい。
 - 適用範囲: 次にタグを push するときから。`v1.2.0` は既にタグを push した後なので遡って作られず、Release は手動で作る。
-- 関連: リリースノートの中身は将来 `CHANGELOG.md`（→ TASK-TREE T-9）と重複しうる。どちらを正とするかは T-9 で決める。
+- 関連: リリースノートの中身は将来 `CHANGELOG.md`（→ TASK-TREE T-9）と重複しうる。どちらを正とするかは T-9 で決める。→ `CHANGELOG.md` を正とした（D-19）。
 
 ### D-17: シーン定義は値で書き、型は typeof で導く
 
@@ -293,6 +293,19 @@ DomainRequirements（利用側が宣言）
   - `keys` / `typeGuards` / `usecaseFrom` はドメイン名に使えない（2026-12-16 に追加）。Proxy はドメイン名を先に見るので、これらの名前のドメインを宣言すると、同名のプロパティが隠れて `R.usecaseFrom` が関数でなくなる。外から差し替えられる経路ではない（ドメイン名はソースコードで決まる）が、最初の呼び出しまで気付けないので、`new Robustive(...)` の時点で `ReservedDomainName` を throw する。型の上でも `ConsistentRequirements` が `never` に潰して拒否する。`keys` / `typeGuards` を今まで断っていなかったので挙動の変更だが、2.0.0 に含める。
   - Java 版（robustive-java）とは形が違う。Java 版は委譲の入口を実行する形で、こちらは作るだけ。
 - 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型。予約された名前のドメインは `test/robustive.test.ts`（throw）と `test/scenes.test-d.ts`（型エラー）で見る。
+
+### D-19: 変更の記録は CHANGELOG.md に書く
+
+- 日付: 2026-12-16
+- 決定: リポジトリのルートに `CHANGELOG.md` を置き、Keep a Changelog の書式（版ごとに Added / Changed / Removed / Fixed）で書く。英語で書く（README と同じ）。バージョンを上げるコミットで、その版の節を足す。
+- 書く範囲: 2.0.0 と 1.2.0。1.2.0 は npm への初回公開で、単一パッケージ化・npm 移行・`authorize` の挙動変更（→ D-12）を含むので、git log と決定記録から起こした。1.1.x 以前（GitHub Packages 時代）は書かない。裏取りに時間がかかるわりに、読む人がいない。
+- GitHub Release のノートとの関係: 変更の説明は `CHANGELOG.md` が正。Release のノートは `--generate-notes` の自動生成（コミットの一覧）のままにする（→ D-16）。
+- npm パッケージへの同梱: 当初は「同梱しない」と決めたが、**Yarn は `files` の指定にかかわらず、ルートの `CHANGELOG.md` を必ずパッケージに入れる**（README、LICENSE と同じ扱い。`yarn pack --dry-run` で確認）。外すにはファイルをルート以外へ移すしかなく、ルートに置く慣習を崩すほどの理由が無いので、同梱されるままにする。`package.json` の `files` は `dist` と `types` のまま。README からもリポジトリの `CHANGELOG.md` へ案内する。
+- 却下した案:
+  - 独自の簡易形式（箇条書きだけ）— 破壊的変更と追加が混ざり、移行のときに読みにくい。
+  - Release のノートを `CHANGELOG.md` の該当節から作る — `publish.yml` の変更が要り、実地で確かめられるのはタグを push したときだけ。公開の経路に未検証の手を入れる代償に見合わない。
+  - `docs/CHANGELOG.md` に置いて同梱を避ける — GitHub も npm も、ルートの `CHANGELOG.md` を探す。数 KB を省くために見つけにくくする理由が無い。
+- 運用: `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` に節を足す」を書いた。節の日付はタグを打つ日にする。
 
 ## 5. 未決事項
 

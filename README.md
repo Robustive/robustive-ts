@@ -12,6 +12,8 @@ Robustive framework is a framework for (1) expressing the use-case scenario show
 $ yarn add @robustive/robustive-ts
 ```
 
+Changes between versions, including how to migrate from 1.x, are listed in [CHANGELOG.md](https://github.com/Robustive/robustive-ts/blob/master/CHANGELOG.md).
+
 ## How to use
 
 To use the Robustive framework, define the scenarios shown in the robustness diagram as enumerated types for each scene. A scene is a situation with the content of the behavior and the context in which it takes place.
