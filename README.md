@@ -316,6 +316,24 @@ Here `delegates` is a table of your own, typed as `{ [D in keyof Requirements]: 
 - Decide whether the scene may be started from outside. Any declared scene is accepted, including those in `goals`.
 - Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 
+### Wrap a delegate
+
+To add the same step to every usecase, such as logging on completion, extend `ScenarioDelegateWrapper` and override only the method you add to. It forwards `next`, `authorize` and `complete` to the delegate it wraps:
+
+```typescript
+class Logging<Z extends Scenes, Directive> extends ScenarioDelegateWrapper<Z, Directive> {
+    complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
+        super.complete(withResult);
+        console.log(withResult.type, withResult.elapsedTimeMs);
+    }
+}
+
+const logged: DelegateProvider<Requirements> = (domain, usecase) => new Logging(delegates[domain][usecase]());
+const foundWithLogging = U.usecaseFrom(domain, usecase, course, scene, body, undefined, logged);
+```
+
+Do not wrap by hand with `{ ...inner, complete }`. The spread drops the methods of a delegate written as a class, and a delegate without `authorize` authorizes everyone.
+
 ### SwiftEnum
 
 `SwiftEnum` builds a Swift-like enum with associated values. Cases are frozen once created.

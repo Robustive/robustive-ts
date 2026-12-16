@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし。v1.3.0 を 2026-12-16 に公開した（2.0.0 は取り消し済み → SPEC D-20）。次の候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 1.3.0 への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
+T-17（`ScenarioDelegateWrapper` を足して 1.4.0 にする）。実装とテストは済み、ブランチ `feature/scenario-delegate-wrapper` にある。残りは push・PR・マージ・タグ（利用者の指示を待つ）。そのほかの候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 1.3.0 以降への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -127,6 +127,15 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-16.6 git のタグ `v2.0.0` と GitHub Release `v2.0.0` を削除（利用者、2026-12-16）。リモートにも手元にも残っていないことを確認
   - [x] T-16.7 master（`4437b85`）に `v1.3.0` タグを打って push（利用者、2026-12-16）
   - [x] T-16.8 公開を確認: publish ワークフローは成功。npm の `versions` は 1.2.0 と 1.3.0、`latest` は 1.3.0。GitHub Release `v1.3.0` が自動で作られ Latest になった。npm への反映は、今回もワークフローの完了から2〜3分かかった
+- [~] **T-17** 委譲を包む土台のクラス `ScenarioDelegateWrapper` を足し、1.4.0 にする（robustive-java からの提案、2026-12-16）→ SPEC D-21, R-14
+  - [x] T-17.1 提案（robustive-java の `docs/handoff/to-robustive-ts-delegate-wrapper.md`）を読み、未検証とされていた型（包んだ委譲を返す `DelegateProvider`）がキャストなしで通ることを写しで確認
+  - [x] T-17.2 方針を決定（2026-12-16、利用者）: クラスで入れる、中の委譲は継いだ側に見せない、版は 1.4.0（いったん 1.3.1 を検討したが 1.4.0 に戻した）
+  - [x] T-17.3 SPEC に R-14 と D-21 を追加、3.3 に追記
+  - [x] T-17.4 `src/usecase.ts`: 委譲にメソッドが無いときの動きを `delegateNext` / `delegateAuthorize` / `delegateComplete` にまとめ、`Scenario` と `ScenarioDelegateWrapper` の両方が通るようにした（`Scenario` の動きは変えていない）。`src/index.ts` から export
+  - [x] T-17.5 `test/delegateWrapper.test.ts`（17件）と `test/delegateWrapper.test-d.ts`（6件）を追加。`authorize` を中へ回さず `true` を返すよう壊すと5件、`complete` を消すと型テストを含めて落ちることを確認
+  - [x] T-17.6 README に "Wrap a delegate" の節（`test/readme.test-d.ts` にも同じ例）、`CHANGELOG.md` に 1.4.0 の節、`package.json` を 1.4.0、`docs/handoff/scenario-delegate-wrapper.md` に robustive-java への返事
+  - [x] T-17.7 `yarn lint` / `yarn test`（11ファイル・126件）/ `yarn build` を通した
+  - [ ] T-17.8 push、PR、マージ、`v1.4.0` タグ（利用者の指示を待つ）
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

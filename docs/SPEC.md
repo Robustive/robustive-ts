@@ -33,6 +33,7 @@
 | R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
 | R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す。ユースケースごとの型を持つ委譲を、キャストなしで設定できる（`delegateProvider`）（→ D-18） | 必須 |
 | R-13 | `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを、型と実行時（`ReservedDomainName`）の両方で拒否する（→ D-18） | 必須 |
+| R-14 | 委譲を包んで処理を足すための土台のクラス `ScenarioDelegateWrapper` を提供する。上書きしていないメソッドは中の委譲へそのまま回し、中の委譲にメソッドが無いときは `Scenario` と同じ動きをする（→ D-21） | 任意 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -87,6 +88,8 @@ DomainRequirements（利用側が宣言）
 | `next` | 必須 | 現シーンから次シーンへの分岐。未実装なら `Scenario#next` が reject する |
 | `authorize` | 任意 | アクターの実行可否。未実装なら認可を課さない（`Scenario#authorize` が `true` を返す）。`false` を返した場合のみ `ActorNotAuthorizedToInteractIn` で reject する（→ D-12） |
 | `complete` | 任意 | 正常・異常いずれの終了時にも呼ばれる後処理 |
+
+委譲を外から包んで処理を足すときは、`ScenarioDelegateWrapper` を継いで、足したいメソッドだけ上書きする。3メソッドとも、中の委譲にあればそのまま回し、無ければ上の表の「未実装なら」と同じ動きをする（→ D-21）。
 
 `Robustive` のインスタンスが持つ、ドメイン名以外のプロパティ:
 
@@ -328,6 +331,31 @@ DomainRequirements（利用側が宣言）
   - 2.0.0 を残して、直した版を 2.1.0 か 3.0.0 で出す — 番号の約束は守れるが、未完成の 2.0.0 が公開された版として残る。利用者がひとりなので、約束を守る相手がいない。
   - 2.0.0 を残して `npm deprecate` で警告を付ける — 同上。
 - 関連: D-15（番号は GitHub Packages 時代から継承する）は変えない。1.2.0 の次が 1.3.0 になる。
+
+### D-21: 委譲を包む土台のクラス `ScenarioDelegateWrapper`
+
+- 日付: 2026-12-16
+- 決定: `IScenarioDelegate` を実装するクラス `ScenarioDelegateWrapper<Z, Directive>` を公開する。コンストラクタで中の委譲を受け取り、`next` / `authorize` / `complete` を中の委譲へそのまま回す。利用側は継いで、足したいメソッドだけ上書きし、もとの動きは `super.complete(...)` のように呼ぶ。
+- 経緯: robustive-java からの提案（robustive-java の `docs/handoff/to-robustive-ts-delegate-wrapper.md`、2026-12-16）。Java 版に同じ型を足したので、名前を2つの言語で揃える。`usecaseFrom` の `delegateProvider`（D-18）と組むと、全ユースケースに同じ処理（完了のログ、計測など）を1か所で足せる。
+- 理由: 委譲を手で包むと、型検査を通ったまま、認可が外れる。`IScenarioDelegate` の3メソッドはどれも任意で、無いときの動きは `Scenario` が決めている（`authorize` が無ければ `true` → D-12）。そのため、
+  - `{ ...inner, complete }` と書くと、中の委譲がクラスのとき、プロトタイプにある `next` と `authorize` が写らない。認可が常に通る。
+  - 包む側で `authorize` を回し忘れても、同じく常に通る。
+  - `inner.authorize!(...)` と回すと、中に `authorize` が無いとき実行時に落ちる。
+  - 「無いときの動き」を利用側が写すと、ライブラリがそれを変えたとき（1.2.0 の `authorize` がそうだった）に古い写しが残る。
+
+  今これで困っている利用側は無い（prototype-boilerplate は包んでいない）。落ちる先が認可の素通りなので、README の注意書きではなく型で用意する。
+- 仕様:
+  - 中の委譲にメソッドがあれば、引数をそのまま渡して呼び、結果をそのまま返す。`this` は中の委譲のまま（`wrapped.next(...)` の形で呼び、メソッドを取り出さない）。
+  - 中の委譲にメソッドが無ければ、`Scenario` が委譲にメソッドを見つけられないときと同じ動きをする。この動きは `src/usecase.ts` の1か所（`delegateNext` / `delegateAuthorize` / `delegateComplete`）に書き、`Scenario` と `ScenarioDelegateWrapper` の両方がそこを通る。
+  - 中の委譲は、継いだ側に見せない（ECMAScript の `#` のフィールド）。見せると、継いだ側が `this.wrapped.authorize!(...)` と書いて、上と同じ穴に落ちる道が残る。
+  - コンストラクタは、オブジェクトでないもの（`null` / `undefined` を含む）を `TypeError` で断る。黙って受けると、3メソッドとも「無いとき」の動きになり、認可が常に通る。
+  - `IScenarioDelegate` にメソッドを足すときは、同じコミットでこのクラスにも足す。漏れは `test/delegateWrapper.test-d.ts`（`IScenarioDelegate` のキーが、このクラスのキーに全部あること）で落とす。
+- Java 版との違い: Java の委譲には `entry` があり、Java 版は4メソッドを回す。こちらは3つ。
+- 却下した案:
+  - 関数 `wrapDelegate(inner, { complete })` — 型は通る（写しで確認）。ただし、上書きの中から中の委譲を呼ぶ手段を別に渡す必要があり、形が込み入る。クラスなら `super` で足り、Java 版と揃う。
+  - 入れずに README に注意を書くだけ — 読まなければ落ちる。落ちる先が認可なので弱い。
+- 版: 1.4.0（minor）。公開 API の追加で、既存の型と動きは変えない。
+- 検証: `test/delegateWrapper.test.ts` で、引数と結果をそのまま回すこと・`this` が中の委譲のままであること・中の委譲がクラス（メソッドがプロトタイプにある）でも回ること・中にメソッドが無いときの動きが、その委譲を `Scenario` に直に持たせたときと同じこと・中の `authorize` が `false` なら包んでも拒否されること・`complete` だけ上書きして `delegateProvider` で流すと、中の `complete` と足した処理が1回ずつこの順で呼ばれること（成功と認可の失敗の両方）・オブジェクトでないものを断ること。`test/delegateWrapper.test-d.ts` で、シーンと指示が違うユースケースを混ぜた要求定義で、包んだ委譲を返す `DelegateProvider` がキャストなしで通ること・1つのユースケース専用の委譲を包んだものは拒否すること。`authorize` を中へ回さずに `true` を返すよう壊すと、テストが落ちることも確かめた。
 
 ## 5. 未決事項
 
