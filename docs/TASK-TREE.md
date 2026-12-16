@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-14 — v2.0.0 のリリース。PR のマージとタグの push（公開）は利用者が行う。その後に T-14.6 で公開を確かめる
+T-16 — 2.0.0 を取り消し、1.3.0 として出し直す。npm の 2.0.0 は取り消し済み。PR #7 のマージ、`v2.0.0` のタグと Release の削除、`v1.3.0` タグの push（公開）は利用者が行う
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -80,14 +80,14 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
 - [x] **T-10** GitHub Release をワークフローで自動作成する → SPEC D-16
   - [x] T-10.1 `publish.yml` に `gh release create` を追加し、`permissions` を `contents: write` に上げた
   - [x] T-10.2 `v1.2.0` の Release を手動作成（利用者が Web UI で実施、2026-09-22）。タグ push 済みのため自動化は遡らなかった。API で Latest が `v1.2.0` になったことを確認済み
-  - [ ] T-10.3 次にタグを push したとき、Release が自動で作られるかを実地で確認する（未検証。CI 上でしか動かないため）
+  - [x] T-10.3 `v2.0.0` のタグ push で、Release が自動で作られ Latest になったことを確認（2026-12-16）
 - [x] **T-9** `CHANGELOG.md` を作る → SPEC D-19
   - [x] T-9.1 書式は Keep a Changelog（2026-12-16 に決定）→ SPEC D-19
-  - [x] T-9.2 2.0.0 と 1.2.0 を書いた。1.1.x 以前は書かない
+  - [x] T-9.2 2.0.0 と 1.2.0 を書いた。1.1.x 以前は書かない（2.0.0 の節は、のちに 1.3.0 の節に書き換えた → T-16）
   - [x] T-9.3 `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` に節を足す」を追加
   - [x] T-9.5 変更の説明は `CHANGELOG.md` が正。Release ノートは自動生成のまま → SPEC D-16, D-19
   - [x] T-9.4 「同梱しない」と決めたが、Yarn はルートの `CHANGELOG.md` を必ず同梱する（`files` では外せない）と判明。ルートに置いたまま、同梱を受け入れた。README からもリポジトリの `CHANGELOG.md` へ案内 → SPEC D-19
-- [~] **T-11** シーン定義を `const` オブジェクトで書き、型は `typeof` で導く形へ切り替える → SPEC D-17, R-1, R-11
+- [x] **T-11** シーン定義を `const` オブジェクトで書き、型は `typeof` で導く形へ切り替える → SPEC D-17, R-1, R-11
   - [x] T-11.1 方針を決定（2026-09-25）: `static scenes` は必須（破壊的変更、次は 2.0.0）、Proxy は維持して検証だけ足す（置き換えは T-12）、不正なシーン名は throw、ヘルパー名は `empty` / `withValues<T>()` → SPEC D-17
   - [x] T-11.2 SPEC を改訂: 1.3 / R-1 / R-11 / 3.2 / D-1 追記 / D-17
   - [x] T-11.3 `src/usecase.ts`: `empty` / `withValues` / `UnknownScene` を追加。`DomainRequirements` のコンストラクタ型に `static scenes` を要求し、`Robustive` の引数型 `ConsistentRequirements` で `Scenario<Z>` との一致を検査。`ScenarioFactory` / `SceneFactoryAdapter` / `ContextFactory` / `SceneFactory` の4つの Proxy にシーン名の照合を追加。`Scenario` は `new.target.scenes` が無ければ生成時に throw
@@ -95,8 +95,8 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-11.5 `test/fixtures.ts` を新形式へ。`test/scenes.test.ts`（12件）と `test/scenes.test-d.ts`（7件）を追加。`alternatives` は `empty` でも `{}` でも通ることを型テストで確認
   - [x] T-11.6 README と `test/readme.test-d.ts` を新形式へ。`SignIn` 定数（文字列の enum 代わり）は廃止し、`case` は文字列リテラルに
   - [x] T-11.7 `yarn lint` / `yarn test`（7ファイル・63件）/ `yarn build` を通した。`types/usecase.d.ts` に `empty` / `withValues` / `UnknownScene` と `scenes` 要求が現れることを確認
-  - [~] T-11.8 `feature/scenes-as-values` をレビューして master へマージする。PR を作成済み（2026-12-16）。マージは利用者が行う
-- [~] **T-13** 文字列の名前から `Usecase` を作る `Robustive#usecaseFrom` を足す → SPEC D-18, R-12
+  - [x] T-11.8 PR #6 で master へマージ（2026-12-16、利用者）
+- [x] **T-13** 文字列の名前から `Usecase` を作る `Robustive#usecaseFrom` を足す → SPEC D-18, R-12
   - [x] T-13.1 方針を決定（2026-12-16）: 2.0.0 だけに入れる、型は分けない、ライブラリは作るだけ（委譲には何も足さない）、見つからなければ `undefined`、名前は `usecaseFrom` → SPEC D-18
   - [x] T-13.2 SPEC を改訂: R-12 / 3.3 / D-18
   - [x] T-13.3 `src/usecase.ts` に実装（`UsecaseFrom` 型、`createUsecase` に生成を寄せて `ScenarioFactory` と共用）。`test/usecaseFrom.test.ts`（25件）と `test/usecaseFrom.test-d.ts`（4件）を追加
@@ -104,14 +104,29 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-13.5 `yarn lint` / `yarn test`（9ファイル・92件）/ `yarn build` を通した
   - [x] T-13.6 robustive-java への返事と、利用側の置き換え手順を `docs/handoff/usecase-from.md` に書いた。利用側のリポジトリは直していない
   - [x] T-13.8 `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを拒否する（2026-12-16 に追加）。実行時は `ReservedDomainName` を throw、型は `ConsistentRequirements` で拒否。`yarn lint` / `yarn test`（9ファイル・97件）/ `yarn build` を通した → SPEC D-18, R-13
-  - [~] T-13.7 T-11.8 と合わせてレビューし、master へマージする（同じ PR）
-- [~] **T-14** v2.0.0 をリリースする → SPEC D-6, D-16, D-19
+  - [x] T-13.7 PR #6 で master へマージ（2026-12-16）
+- [x] **T-14** v2.0.0 をリリースする（**のちに取り消した** → T-16, SPEC D-20）→ SPEC D-6, D-16, D-19
   - [x] T-14.1 `package.json` の version を 2.0.0 にし、`CHANGELOG.md` に 2.0.0 の節を書いた（2026-12-16、利用者の指示）
   - [x] T-14.2 `yarn lint` / `yarn test` / `yarn build` / `yarn pack --dry-run` を通した
   - [x] T-14.3 `feature/scenes-as-values` を push し、master への PR を作った
-  - [ ] T-14.4 PR をマージする（利用者）
-  - [ ] T-14.5 master に `v2.0.0` タグを打って push する（利用者。npm への公開が走り、取り消せない）。タグを打つ日が 2026-12-16 でなければ、先に `CHANGELOG.md` の日付を直す
-  - [ ] T-14.6 公開を確かめる: Actions の成功、`npm view @robustive/robustive-ts version` が 2.0.0、GitHub Release が自動で作られたか（→ T-10.3 の実地確認を兼ねる）
+  - [x] T-14.4 PR #6 をマージ（利用者、2026-12-16）
+  - [x] T-14.5 master（`a33af7f`）に `v2.0.0` タグを打って push（利用者、2026-12-16）
+  - [x] T-14.6 公開を確認: publish ワークフローは全ステップ成功。npm の `latest` は 2.0.0。GitHub Release `v2.0.0` が自動で作られ Latest になった。npm レジストリへの反映は、ワークフローの完了からおよそ3分かかった（直後は 1.2.0 のままに見える）
+- [x] **T-15** `usecaseFrom` が返す Usecase を、キャストなしで使えるようにする（利用側 prototype-boilerplate からの要望、2026-12-16）→ SPEC D-18
+  - [x] T-15.1 原因を特定: 返り値の `Usecase<R, NOCARE, NOCARE>` では、シーンが `Scenes`、指示が `unknown` に落ち、型を持つ委譲を `set` に渡せず、結果も利用側の型に入らなかった
+  - [-] T-15.2 型引数が `NOCARE` のとき `NOCARE` を返すように中心の型を直す案。実装したが、`IsAny` が多くの型に付くのを避けるため取り消した（2026-12-16、利用者の判断）
+  - [x] T-15.3 返り値を全ユースケースの和（`AllUsecasesOverDomain<R>`）に変え、委譲を作る総称の関数（`DelegateProvider<R>`）を7つめの引数で受け取る形にした。中心の型は変えていない → SPEC D-18
+  - [x] T-15.4 `test/usecaseFrom.test-d.ts` を、シーンと指示が違うユースケースを混ぜた要求定義で書き直した。`test/usecaseFrom.test.ts` に `delegateProvider` の3件を追加。prototype-boilerplate のハンドラの写しでも、キャスト無しで通ることを確認
+  - [x] T-15.5 README、`docs/handoff/usecase-from.md`、`CHANGELOG.md` を書き換えた
+- [~] **T-16** 2.0.0 を取り消し、1.3.0 として出し直す → SPEC D-20
+  - [x] T-16.1 方針を決定（2026-12-16、利用者）: 利用者がひとりなので、破壊的変更を含むが 1.3.0 として出す。2.0.0 は取り消す
+  - [x] T-16.2 `npm unpublish @robustive/robustive-ts@2.0.0`（利用者、2026-12-16）。レジストリの `versions` が 1.2.0 だけ、`latest` が 1.2.0 に戻ったことを確認
+  - [x] T-16.3 `package.json` を 1.3.0 にし、`CHANGELOG.md` の 2.0.0 と 2.0.1 の節を 1.3.0 の節にまとめた。SPEC に D-20 を追加
+  - [x] T-16.4 `yarn lint` / `yarn test`（9ファイル・104件）/ `yarn build` を通し、PR #7 を作り直した
+  - [ ] T-16.5 PR #7 をマージする（利用者）
+  - [ ] T-16.6 git のタグ `v2.0.0` と GitHub Release `v2.0.0` を消す（利用者）
+  - [ ] T-16.7 master に `v1.3.0` タグを打って push する（利用者。npm への公開が走る）。タグを打つ日が 2026-12-16 でなければ、先に `CHANGELOG.md` の日付を直す
+  - [ ] T-16.8 公開を確かめる（Actions、npm の `latest` が 1.3.0、GitHub Release。npm への反映は数分かかる）
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

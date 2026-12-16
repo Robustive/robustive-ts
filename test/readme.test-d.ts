@@ -10,10 +10,14 @@ import {
     , Context
     , empty
     , Empty
+    , InferDirective
+    , InferScenes
     , InteractResultType
+    , IScenarioDelegate
     , Robustive
     , Scenario
     , Scenes
+    , StringKeyof
     , SwiftEnum
     , SwiftEnumCases
     , Usecase
@@ -218,6 +222,14 @@ if (found === undefined) {
     throw new Error("404");
 }
 const outcome = await found.interactedBy(new Nobody());
+
+type Delegates = { [D in StringKeyof<Requirements>]: { [U in StringKeyof<Requirements[D]>]: () => IScenarioDelegate<InferScenes<Requirements, D, U>, InferDirective<Requirements, D, U>> } };
+declare const delegates: Delegates;
+
+const foundWithDelegate = U.usecaseFrom(domainName, usecaseName, courseName, sceneName, body, undefined
+    , <D extends StringKeyof<Requirements>, U extends StringKeyof<Requirements[D]>>(domain: D, usecase: U) => delegates[domain][usecase]()
+);
+void foundWithDelegate;
 
 describe("README の例", () => {
     it("現行 API のままコンパイルできる", () => {
