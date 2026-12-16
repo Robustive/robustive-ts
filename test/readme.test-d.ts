@@ -8,14 +8,20 @@ import { describe, expectTypeOf, it } from "vitest";
 import {
     AbstractActor
     , Context
+    , DelegateProvider
+    , DomainRequirements
     , empty
     , Empty
+    , IActor
     , InferDirective
     , InferScenes
+    , InteractResult
     , InteractResultType
     , IScenarioDelegate
+    , NOCARE
     , Robustive
     , Scenario
+    , ScenarioDelegateWrapper
     , Scenes
     , StringKeyof
     , SwiftEnum
@@ -230,6 +236,18 @@ const foundWithDelegate = U.usecaseFrom(domainName, usecaseName, courseName, sce
     , <D extends StringKeyof<Requirements>, U extends StringKeyof<Requirements[D]>>(domain: D, usecase: U) => delegates[domain][usecase]()
 );
 void foundWithDelegate;
+
+// ---- 13. 委譲を包む（README の "Wrap a delegate"） ----
+class Logging<Z extends Scenes, Directive> extends ScenarioDelegateWrapper<Z, Directive> {
+    complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
+        super.complete(withResult);
+        console.log(withResult.type, withResult.elapsedTimeMs);
+    }
+}
+
+const logged: DelegateProvider<Requirements> = (domain, usecase) => new Logging(delegates[domain][usecase]());
+const foundWithLogging = U.usecaseFrom(domainName, usecaseName, courseName, sceneName, body, undefined, logged);
+void foundWithLogging;
 
 describe("README の例", () => {
     it("現行 API のままコンパイルできる", () => {

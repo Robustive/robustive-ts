@@ -4,6 +4,12 @@ All notable changes to `@robustive/robustive-ts` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with one exception: 1.3.0 contains breaking changes. Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
 
+## [1.4.0] - 2026-12-16
+
+### Added
+
+- `ScenarioDelegateWrapper`, a delegate that forwards `next`, `authorize` and `complete` to the delegate it wraps. Extend it and override only the method you add to, for example to log every completion, and pass it through `delegateProvider`. A method the wrapped delegate does not have behaves as it does without the wrapper: `next` rejects, `authorize` returns `true` and `complete` does nothing. Prefer it to wrapping by hand: `{ ...inner, complete }` drops the methods of a delegate written as a class, and a dropped `authorize` authorizes everyone.
+
 ## [1.3.0] - 2026-12-16
 
 This release contains breaking changes although it is a minor version: the package had a single consumer when it was published, so the major version was not spent on it. The same changes were first published as 2.0.0 and unpublished on the same day; 2.0.0 does not exist on the registry.
@@ -62,5 +68,6 @@ The first release on the npm registry. Earlier versions were published to GitHub
 
 - The README described classes that no longer existed (`BaseScenario`, `MutableContext`). It now follows the current API, and its examples are type-checked by the test suite.
 
+[1.4.0]: https://github.com/Robustive/robustive-ts/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Robustive/robustive-ts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Robustive/robustive-ts/compare/v1.1.5...v1.2.0

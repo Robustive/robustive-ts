@@ -191,6 +191,63 @@ export interface IScenarioDelegate<Z extends Scenes, Directive = null> {
     complete?<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void;
 }
 
+/*
+ * What happens when a delegate, or one of its methods, is missing (→ docs/SPEC.md 3.3, D-12).
+ * Scenario and ScenarioDelegateWrapper both go through these, so that the behavior is written in one place.
+ * The method is called on the delegate itself to keep its `this`.
+ */
+const delegateNext = <Z extends Scenes, Directive, A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(delegate: IScenarioDelegate<Z, Directive> | undefined, to: Context<Z, Directive>, actor: A, scenario: S): Promise<Context<Z, Directive>> => {
+    if (delegate !== undefined && delegate.next !== undefined) {
+        return delegate.next(to, actor, scenario);
+    }
+    return Promise.reject(new Error());
+};
+
+const delegateAuthorize = <Z extends Scenes, Directive, A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(delegate: IScenarioDelegate<Z, Directive> | undefined, actor: A, domain: D, usecase: U): boolean => {
+    if (delegate !== undefined && delegate.authorize !== undefined) {
+        return delegate.authorize(actor, domain, usecase);
+    }
+    return true;
+};
+
+const delegateComplete = <Z extends Scenes, Directive, A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(delegate: IScenarioDelegate<Z, Directive> | undefined, withResult: InteractResult<R, D, U, A, Z, Directive>): void => {
+    if (delegate !== undefined && delegate.complete !== undefined) {
+        delegate.complete(withResult);
+    }
+};
+
+/**
+ * A delegate that forwards `next`, `authorize` and `complete` to the delegate it wraps.
+ * Extend it and override only the methods you add something to, calling `super` for the original behavior.
+ * A method the wrapped delegate does not have behaves as it does when a scenario finds it missing:
+ * `next` rejects, `authorize` returns true and `complete` does nothing.
+ *
+ * Wrapping by hand, such as `{ ...inner, complete }`, drops the methods of a delegate written as a class,
+ * and a dropped `authorize` authorizes everyone.
+ */
+export class ScenarioDelegateWrapper<Z extends Scenes, Directive = null> implements IScenarioDelegate<Z, Directive> {
+    readonly #wrapped: IScenarioDelegate<Z, Directive>;
+
+    constructor(wrapped: IScenarioDelegate<Z, Directive>) {
+        if (typeof wrapped !== "object" || wrapped === null) {
+            throw new TypeError("ScenarioDelegateWrapper requires a delegate to wrap.");
+        }
+        this.#wrapped = wrapped;
+    }
+
+    next<A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(to: Context<Z, Directive>, actor: A, scenario: S): Promise<Context<Z, Directive>> {
+        return delegateNext(this.#wrapped, to, actor, scenario);
+    }
+
+    authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U): boolean {
+        return delegateAuthorize(this.#wrapped, actor, domain, usecase);
+    }
+
+    complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
+        delegateComplete(this.#wrapped, withResult);
+    }
+}
+
 // for declaring like "SomeScenario<SomeScenes>", cannot use generics parameters "D extends UsecaseDefinitions, U extends keyof D"
 export class Scenario<Z extends Scenes, Directive = null> {
     readonly domain: string;
@@ -226,10 +283,7 @@ export class Scenario<Z extends Scenes, Directive = null> {
     }
 
     next<A extends IActor<NOCARE>>(to: Context<Z, Directive>, actor: A): Promise<Context<Z, Directive>> {
-        if (this.delegate !== undefined && this.delegate.next !== undefined) {
-            return this.delegate.next(to, actor, this);
-        }
-        return Promise.reject(new Error());
+        return delegateNext(this.delegate, to, actor, this);
     }
 
     just(next: Context<Z, Directive>) : Promise<Context<Z, Directive>> {
@@ -246,16 +300,11 @@ export class Scenario<Z extends Scenes, Directive = null> {
      * so this returns true rather than throwing.
      */
     authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U): boolean {
-        if (this.delegate !== undefined && this.delegate.authorize !== undefined) {
-            return this.delegate.authorize(actor, domain, usecase);
-        }
-        return true;
+        return delegateAuthorize(this.delegate, actor, domain, usecase);
     }
 
     complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
-        if (this.delegate !== undefined && this.delegate.complete !== undefined) {
-            this.delegate.complete(withResult);
-        }
+        delegateComplete(this.delegate, withResult);
     }
 }
 
