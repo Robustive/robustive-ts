@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { Context, empty, InferDirective, InferScenes, IScenarioDelegate, NOCARE, Robustive, Scenario, Scenes, Usecase, UsecaseFrom, withValues } from "../src/index.js";
-import { Requirements, requirements, SignInScenario, SignInScenes, SuspendableScenario, User } from "./fixtures.js";
+import { AllUsecasesOverDomain, Context, DelegateFor, empty, InferDirective, InferScenes, IScenarioDelegate, Robustive, Scenario, Scenes, StringKeyof, UsecaseFrom, withValues } from "../src/index.js";
+import { Requirements, requirements, SignInScenario, SignInScenes, User } from "./fixtures.js";
 
 /** usecaseFrom の型（→ docs/SPEC.md D-18）。名前は string、associated values は unknown で受ける。 */
 const R = new Robustive<Requirements>(requirements);
@@ -19,26 +19,16 @@ describe("usecaseFrom の型", () => {
         expectTypeOf(R.usecaseFrom).toBeCallableWith(domain, usecase, course, scene, body, "id-1");
     });
 
-    it("見つからないことがあるので undefined との和を返す", () => {
+    it("どのユースケースになるかは実行時に決まるので、全ユースケースの和と undefined を返す", () => {
         const usecase = R.usecaseFrom("authentication", "signIn", "basics", "userInputs");
 
-        expectTypeOf(usecase).toEqualTypeOf<Usecase<Requirements, NOCARE, NOCARE> | undefined>();
-    });
-
-    it("絞り込めば、委譲を set して interactedBy できる", () => {
-        const usecase = R.usecaseFrom("authentication", "signIn", "basics", "userInputs");
-        const delegate: IScenarioDelegate<SignInScenes> = {};
-        if (usecase === undefined) { return; }
-
-        usecase.set(delegate);
-        expectTypeOf(usecase.id).toBeString();
-        expectTypeOf(usecase.interactedBy(new User({ name: "alice" }))).resolves.toHaveProperty("performedScenario");
+        expectTypeOf(usecase).toEqualTypeOf<AllUsecasesOverDomain<Requirements> | undefined>();
     });
 });
 
 /**
- * 名前が実行時に決まる経路では、型を持つ委譲と利用側の結果の型を、キャストなしで使える（→ docs/SPEC.md D-18 改訂）。
- * シーンと指示の型が違うユースケースを混ぜる。全部が同じシーン定義だと、型が食い違う問題が見えない。
+ * シーンと指示の型が違うユースケースを混ぜて、委譲と結果に型が付くことを見る。
+ * 全部が同じシーン定義だと、型が食い違う問題が見えない（→ docs/SPEC.md D-18 の経緯）。
  */
 const ListScenes = {
     basics: { open: withValues<{ page: number }>() }
@@ -52,57 +42,83 @@ class ListScenario extends Scenario<ListScenes, ResponseDirective> {
     static readonly scenes = ListScenes;
 }
 
+class RespondingSignInScenario extends Scenario<SignInScenes, ResponseDirective> {
+    static readonly scenes = SignInScenes;
+}
+
 const mixed = {
-    authentication: { signIn: SignInScenario, suspendable: SuspendableScenario }
+    authentication: { signIn: RespondingSignInScenario, plainSignIn: SignInScenario }
     , messaging: { list: ListScenario }
 };
 type Mixed = typeof mixed;
 const M = new Robustive<Mixed>(mixed);
 
-/** 利用側の委譲に見立てたもの。ユースケースごとの具体的な型を持つ。 */
+/** 利用側の、ユースケースごとの型を持つ表と委譲に見立てたもの。 */
+type Behavior<Z extends Scenes, V> = (to: Context<Z, V>) => Promise<Context<Z, V>>;
+type Behaviors = {
+    [D in StringKeyof<Mixed>]: {
+        [U in StringKeyof<Mixed[D]>]: () => Behavior<InferScenes<Mixed, D, U>, InferDirective<Mixed, D, U>>
+    }
+};
+declare const behaviors: Behaviors;
+
 class TypedDelegate<Z extends Scenes, V> implements IScenarioDelegate<Z, V> {
+    constructor(private readonly behavior: Behavior<Z, V>) {}
+
     next<A, S extends Scenario<Z, V>>(to: Context<Z, V>, _actor: A, scenario: S): Promise<Context<Z, V>> {
         void scenario.keys.basics;
-        return Promise.resolve(to);
+        return this.behavior(to);
     }
 }
 
-/** 利用側が結果を受ける型に見立てたもの。 */
-type Outcome =
-    | { type: "success"; lastSceneContext: Record<string, unknown> & { directive?: { case: string; statusCode?: number; accountId?: string } } }
-    | { type: "failure"; error: Error };
+const delegateFor: DelegateFor<Mixed> = <D extends StringKeyof<Mixed>, U extends StringKeyof<Mixed[D]>>(domain: D, usecase: U) =>
+    new TypedDelegate<InferScenes<Mixed, D, U>, InferDirective<Mixed, D, U>>(behaviors[domain][usecase]());
 
-describe("usecaseFrom が返す Usecase を、キャストなしで使う", () => {
-    it("名前が NOCARE なら、シーン・指示・コンテキストの型も NOCARE になる", () => {
-        expectTypeOf<InferScenes<Mixed, NOCARE, NOCARE>>().toBeAny();
-        expectTypeOf<InferDirective<Mixed, NOCARE, NOCARE>>().toBeAny();
-        expectTypeOf<Context<NOCARE, NOCARE>>().toBeAny();
+describe("usecaseFrom の delegateFor", () => {
+    it("ユースケースごとの型を持つ委譲を、キャストなしで渡せる", () => {
+        expectTypeOf(M.usecaseFrom).toBeCallableWith("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateFor);
     });
 
-    it("名前を型で書いたときの型は変わらない", () => {
-        expectTypeOf<InferScenes<Mixed, "messaging", "list">>().toEqualTypeOf<ListScenes>();
-        expectTypeOf<InferDirective<Mixed, "messaging", "list">>().toEqualTypeOf<ResponseDirective>();
-        expectTypeOf<Context<ListScenes, ResponseDirective>>().not.toBeAny();
-        expectTypeOf<Context<ListScenes, ResponseDirective>["scene"]>().toEqualTypeOf<"open" | "listed">();
+    it("1つのユースケース専用の委譲を返す関数は、ほかのユースケースに合わないので拒否する", () => {
+        const onlyForList = () => new TypedDelegate<ListScenes, ResponseDirective>(behaviors.messaging.list());
+
+        // @ts-expect-error どのユースケースにも合う委譲を返さなければならない
+        M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 }, undefined, onlyForList);
     });
 
-    it("型を持つ委譲を、そのまま set に渡せる", () => {
+    it("和の型の set には、1つのユースケース専用の委譲を渡せない（だから delegateFor を使う）", () => {
         const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 });
         if (usecase === undefined) { return; }
 
-        usecase.set(new TypedDelegate<ListScenes, ResponseDirective>());
-        usecase.set(new TypedDelegate<SignInScenes, null>());
-        // 利用側が choreography を実行時に引くと、型引数は never に落ちる。それも受け取れる
-        usecase.set(new TypedDelegate<never, never>());
+        // @ts-expect-error 全ユースケースを扱える委譲が要る
+        usecase.set(new TypedDelegate<ListScenes, ResponseDirective>(behaviors.messaging.list()));
     });
 
-    it("interactedBy の結果を、利用側の型でそのまま受けられる", () => {
-        const run = (): Promise<Outcome | undefined> => {
-            const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 });
-            if (usecase === undefined) { return Promise.resolve(undefined); }
-            return usecase.interactedBy(new User({ name: "alice" }));
-        };
+    it("domain と name で絞れば、そのユースケースの型になる", () => {
+        const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 });
+        if (usecase === undefined || usecase.domain !== "messaging") { return; }
 
-        expectTypeOf(run).returns.resolves.toEqualTypeOf<Outcome | undefined>();
+        usecase.set(new TypedDelegate<ListScenes, ResponseDirective>(behaviors.messaging.list()));
+        expectTypeOf(usecase.name).toEqualTypeOf<"list">();
+    });
+});
+
+describe("usecaseFrom で作った Usecase の結果", () => {
+    it("interactedBy を呼べて、結果の指示は宣言した指示の和になる", async () => {
+        const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateFor);
+        if (usecase === undefined) { return; }
+        const result = await usecase.interactedBy(new User({ name: "alice" }));
+        if (result.type !== "success") { return; }
+        const directive = result.lastSceneContext.directive;
+
+        expectTypeOf(directive).toEqualTypeOf<ResponseDirective | null | undefined>();
+        if (directive?.case === "startSession") {
+            expectTypeOf(directive.accountId).toBeString();
+        }
+        if (directive?.case === "responseWith") {
+            expectTypeOf(directive.statusCode).toBeNumber();
+        }
+        // @ts-expect-error 宣言に無い指示とは比べられない
+        void (directive?.case === "typo");
     });
 });

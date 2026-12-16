@@ -2,15 +2,11 @@
 
 All notable changes to `@robustive/robustive-ts` are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with one exception: 1.3.0 contains breaking changes. Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
 
-## [2.0.1] - 2026-12-16
+## [1.3.0] - 2026-12-16
 
-### Fixed
-
-- The usecase returned by `usecaseFrom` could not take a typed delegate in `set`, and the result of its `interactedBy` could not be assigned to a caller-defined type, without casts. When the domain and the usecase are not known statically, the scenes, the directive and the context are now `NOCARE`, where they used to be `Scenes`, `unknown` and `never`. Types written with literal names, such as `Usecase<R, "authentication", "signIn">`, are unchanged.
-
-## [2.0.0] - 2026-12-16
+This release contains breaking changes although it is a minor version: the package had a single consumer when it was published, so the major version was not spent on it. The same changes were first published as 2.0.0 and unpublished on the same day; 2.0.0 does not exist on the registry.
 
 ### Changed
 
@@ -48,8 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `withValues<T>()` and `empty`, to declare the associated values of a scene in a value.
-- `Robustive#usecaseFrom(domain, usecase, course, scene, associatedValues?, id?)`, which creates a usecase from names known only at runtime, such as the segments of a request path. It returns `undefined` unless all four names are declared. The associated values are copied as they are: drop `directive` from untrusted input before passing it.
-- The `UnknownScene` and `ReservedDomainName` errors, and the `ConsistentRequirements` and `UsecaseFrom` types.
+- `Robustive#usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateFor?)`, which creates a usecase from names known only at runtime, such as the segments of a request path. It returns `undefined` unless all four names are declared. The associated values are copied as they are: drop `directive` from untrusted input before passing it.
+- `delegateFor`, the last argument of `usecaseFrom`, makes the delegate from the names. It is generic over the domain and the usecase, so a delegate typed for each usecase can be set without casts, and the result of `interactedBy` carries the directives declared in the requirements.
+- The `UnknownScene` and `ReservedDomainName` errors, and the `ConsistentRequirements`, `UsecaseFrom` and `DelegateFor` types.
 
 ## [1.2.0] - 2026-09-22
 
@@ -65,6 +62,5 @@ The first release on the npm registry. Earlier versions were published to GitHub
 
 - The README described classes that no longer existed (`BaseScenario`, `MutableContext`). It now follows the current API, and its examples are type-checked by the test suite.
 
-[2.0.1]: https://github.com/Robustive/robustive-ts/compare/v2.0.0...v2.0.1
-[2.0.0]: https://github.com/Robustive/robustive-ts/compare/v1.2.0...v2.0.0
+[1.3.0]: https://github.com/Robustive/robustive-ts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Robustive/robustive-ts/compare/v1.1.5...v1.2.0

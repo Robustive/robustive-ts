@@ -300,6 +300,16 @@ if (found === undefined) {
 const outcome = await found.interactedBy(new Nobody());
 ```
 
+Which usecase comes back is decided at runtime, so `found` is typed as the union of all usecases. A delegate written for one usecase cannot be passed to `set` of that union. To set one, pass a function that makes the delegate from the names as the last argument. It is generic over the domain and the usecase, so the compiler checks the delegate against every usecase:
+
+```typescript
+const found = U.usecaseFrom(domain, usecase, course, scene, body, undefined
+    , <D extends StringKeyof<Requirements>, U extends StringKeyof<Requirements[D]>>(domain: D, usecase: U) => delegates[domain][usecase]()
+);
+```
+
+Here `delegates` is a table of your own, typed as `{ [D in keyof Requirements]: { [U in keyof Requirements[D]]: () => IScenarioDelegate<InferScenes<Requirements, D, U>, InferDirective<Requirements, D, U>> } }`.
+
 `usecaseFrom` only checks the names. The rest is up to you:
 
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { InteractResultType, Robustive } from "../src/index.js";
-import { completionLog, Requirements, requirements, User } from "./fixtures.js";
+import { DelegateFor, InteractResultType, IScenarioDelegate, Robustive } from "../src/index.js";
+import { completionLog, Requirements, requirements, SignInScenes, User } from "./fixtures.js";
 
 /**
  * 文字列の名前から Usecase を作る（→ docs/SPEC.md D-18, R-12）。
@@ -104,5 +104,44 @@ describe("usecaseFrom: associatedValues の扱い", () => {
 
         expect(result.type).toBe(InteractResultType.success);
         expect(result.performedScenario).toHaveLength(1);
+    });
+});
+
+describe("usecaseFrom: delegateFor", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type Loose = any;
+    const goesInvalid: IScenarioDelegate<SignInScenes> = {
+        next: (_to, _actor, scenario) => scenario.just(scenario.goals.invalid({ reason: "from delegateFor" }))
+    };
+
+    it("照合を通った名前で1回だけ呼び、返った委譲で実行する", async () => {
+        const calls: string[][] = [];
+        const delegateFor: DelegateFor<Requirements> = (domain, usecase) => {
+            calls.push([domain, usecase]);
+            // 総称の D, U のままでは具体的なシーンを書けない（型の検査は test/usecaseFrom.test-d.ts で見る）ので、ここは型を外す
+            return goesInvalid as Loose;
+        };
+        const usecase = R.usecaseFrom("authentication", "signIn", "basics", "userInputs", { id: "alice" }, "id-1", delegateFor);
+        const result = await usecase!.interactedBy(actor);
+
+        expect(calls).toEqual([["authentication", "signIn"]]);
+        expect(result.type).toBe(InteractResultType.success);
+        expect(result.performedScenario.map(context => context.scene)).toEqual(["userInputs", "invalid"]);
+    });
+
+    it("名前が宣言に無ければ呼ばない", () => {
+        let called = false;
+        const delegateFor: DelegateFor<Requirements> = () => { called = true; return {}; };
+
+        expect(R.usecaseFrom("authentication", "signIn", "basics", "typo", {}, undefined, delegateFor)).toBeUndefined();
+        expect(R.usecaseFrom("constructor", "signIn", "basics", "userInputs", {}, undefined, delegateFor)).toBeUndefined();
+        expect(called).toBe(false);
+    });
+
+    it("省けば、シナリオが自分で持つ委譲のまま実行する", async () => {
+        const usecase = R.usecaseFrom("authentication", "signIn", "basics", "userInputs", { id: "alice" });
+        const result = await usecase!.interactedBy(actor);
+
+        expect(result.performedScenario.map(context => context.scene)).toEqual(["userInputs", "validate", "success"]);
     });
 });

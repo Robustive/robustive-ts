@@ -66,11 +66,8 @@ const assertScene = (scenes: Scenes, course: Courses, scene: string, domain?: st
     }
 };
 
-type IsAny<T> = 0 extends (1 & T) ? true : false;
-
 // Convert Scenes into Discriminated Union like { scene: "...", ... }
-// When the scenes are not known statically (Z is NOCARE), the context is NOCARE as well, instead of collapsing to never (see docs/SPEC.md D-18).
-export type Context<Z extends Scenes, Directive = null> = IsAny<Z> extends true ? NOCARE : {
+export type Context<Z extends Scenes, Directive = null> = {
     readonly [K in keyof Flatten<Z>]: K extends `${ infer C }.${ infer S }`
         ? Flatten<Z>[K] extends Empty
             ? { scene: S; course: C; directive?: Directive }
@@ -85,7 +82,7 @@ export type ContextOf<Z extends Scenes, C extends Courses, Directive = null> = {
         : { scene: S; course: C; directive?: Directive } & Z[C][S]
 }[keyof Z[C]];
 
-type SceneFactory<Z extends Scenes, C extends Courses> = IsAny<Z> extends true ? NOCARE : Z[C] extends Empty
+type SceneFactory<Z extends Scenes, C extends Courses> = Z[C] extends Empty
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: K
@@ -105,7 +102,7 @@ const SceneFactory = class SceneFactory<C extends Courses> {
     }
 } as new <Z extends Scenes, C extends Courses>(scenes: Z, course: C) => SceneFactory<Z, C>;
 
-type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = IsAny<Z> extends true ? NOCARE : Z[C] extends Empty
+type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C] extends Empty
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: Z[C][K] extends Empty
@@ -150,8 +147,7 @@ type UsecaseKeys<R extends DomainRequirements, D extends keyof R> = {
     [U in keyof R[D]]: U
 };
 
-// When the domain or the usecase is not known statically (NOCARE), the scenes and the directive are NOCARE as well (see docs/SPEC.md D-18).
-export type InferScenes<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = IsAny<D> extends true ? NOCARE : IsAny<U> extends true ? NOCARE : {
+export type InferScenes<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = {
     [U in keyof R[D]]: R[D][U] extends {
         new (domain: string, usecase: string, id: string): Scenario<infer Z extends Scenes, NOCARE>
     }
@@ -159,7 +155,7 @@ export type InferScenes<R extends DomainRequirements, D extends keyof R, U exten
         : never
 }[U];
 
-export type InferDirective<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = IsAny<D> extends true ? NOCARE : IsAny<U> extends true ? NOCARE : {
+export type InferDirective<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = {
     [U in keyof R[D]]: R[D][U] extends {
         new (domain: string, usecase: string, id: string): Scenario<NOCARE, infer Directive>
     }
@@ -571,8 +567,18 @@ export type Robustive<R extends DomainRequirements> = Record<"keys", DomainKeys<
  * (see docs/SPEC.md D-18). Returns `undefined` unless all four names are declared.
  * The associated values are copied into the first context as they are: the caller must drop
  * `directive` from untrusted input and validate the values in `delegate.next`.
+ *
+ * Which usecase comes back is not known statically, so the result is the union of all usecases.
+ * A delegate for one particular usecase cannot be passed to `set` of that union; give `delegateFor` instead.
  */
-export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string) => Usecase<R, NOCARE, NOCARE> | undefined;
+export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string, delegateFor?: DelegateFor<R>) => AllUsecasesOverDomain<R> | undefined;
+
+/**
+ * Makes the delegate of the usecase that `usecaseFrom` creates. It is generic over the domain and the usecase,
+ * so the compiler checks that the delegate matches the scenes and the directive of every usecase.
+ * It is called once, with the names that have been found in the requirements.
+ */
+export type DelegateFor<R extends DomainRequirements> = <D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>;
 
 const reservedDomainNames: readonly string[] = ["keys", "typeGuards", "usecaseFrom"] satisfies ReservedDomainNames[];
 type ReservedDomainNames = "keys" | "typeGuards" | "usecaseFrom";
@@ -614,14 +620,18 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
         }, {}) as Robustive<R>["typeGuards"];
         // Looks the names up with hasOwnProperty instead of going through the proxies,
         // so that names on Object.prototype are not mistaken for declared ones (see docs/SPEC.md D-18).
-        this.usecaseFrom = (domain, usecase, course, scene, associatedValues, id) => {
+        this.usecaseFrom = (domain, usecase, course, scene, associatedValues, id, delegateFor) => {
             if (!hasOwn(requirements, domain) || !hasOwn(requirements[domain], usecase)) { return undefined; }
             // The names are only known at runtime, so the concrete scenes type cannot be recovered here.
             const scenario = requirements[domain][usecase] as TypedScenarioConstructor<R, NOCARE, NOCARE>;
             if (!courses.includes(course) || !hasOwn(scenario.scenes[course as Courses], scene)) { return undefined; }
             const withValues = (typeof associatedValues === "object" && associatedValues !== null) ? associatedValues : {};
             const context = { ...withValues, scene, course };
-            return createUsecase<R, NOCARE, NOCARE>(domain, usecase, course as Courses, scene, context, id ?? generateId(8), scenario);
+            const created = createUsecase<R, NOCARE, NOCARE>(domain, usecase, course as Courses, scene, context, id ?? generateId(8), scenario);
+            if (delegateFor !== undefined) {
+                created.set(delegateFor(domain as NOCARE, usecase as NOCARE));
+            }
+            return created as AllUsecasesOverDomain<R>;
         };
 
         return new Proxy(this, {
