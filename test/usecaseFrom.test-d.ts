@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { AllUsecasesOverDomain, Context, DelegateFor, empty, InferDirective, InferScenes, IScenarioDelegate, Robustive, Scenario, Scenes, StringKeyof, UsecaseFrom, withValues } from "../src/index.js";
+import { AllUsecasesOverDomain, Context, DelegateProvider, empty, InferDirective, InferScenes, IScenarioDelegate, Robustive, Scenario, Scenes, StringKeyof, UsecaseFrom, withValues } from "../src/index.js";
 import { Requirements, requirements, SignInScenario, SignInScenes, User } from "./fixtures.js";
 
 /** usecaseFrom の型（→ docs/SPEC.md D-18）。名前は string、associated values は unknown で受ける。 */
@@ -71,12 +71,12 @@ class TypedDelegate<Z extends Scenes, V> implements IScenarioDelegate<Z, V> {
     }
 }
 
-const delegateFor: DelegateFor<Mixed> = <D extends StringKeyof<Mixed>, U extends StringKeyof<Mixed[D]>>(domain: D, usecase: U) =>
+const delegateProvider: DelegateProvider<Mixed> = <D extends StringKeyof<Mixed>, U extends StringKeyof<Mixed[D]>>(domain: D, usecase: U) =>
     new TypedDelegate<InferScenes<Mixed, D, U>, InferDirective<Mixed, D, U>>(behaviors[domain][usecase]());
 
-describe("usecaseFrom の delegateFor", () => {
+describe("usecaseFrom の delegateProvider", () => {
     it("ユースケースごとの型を持つ委譲を、キャストなしで渡せる", () => {
-        expectTypeOf(M.usecaseFrom).toBeCallableWith("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateFor);
+        expectTypeOf(M.usecaseFrom).toBeCallableWith("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateProvider);
     });
 
     it("1つのユースケース専用の委譲を返す関数は、ほかのユースケースに合わないので拒否する", () => {
@@ -86,7 +86,7 @@ describe("usecaseFrom の delegateFor", () => {
         M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 }, undefined, onlyForList);
     });
 
-    it("和の型の set には、1つのユースケース専用の委譲を渡せない（だから delegateFor を使う）", () => {
+    it("和の型の set には、1つのユースケース専用の委譲を渡せない（だから delegateProvider を使う）", () => {
         const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 });
         if (usecase === undefined) { return; }
 
@@ -105,7 +105,7 @@ describe("usecaseFrom の delegateFor", () => {
 
 describe("usecaseFrom で作った Usecase の結果", () => {
     it("interactedBy を呼べて、結果の指示は宣言した指示の和になる", async () => {
-        const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateFor);
+        const usecase = M.usecaseFrom("messaging", "list", "basics", "open", { page: 1 }, undefined, delegateProvider);
         if (usecase === undefined) { return; }
         const result = await usecase.interactedBy(new User({ name: "alice" }));
         if (result.type !== "success") { return; }

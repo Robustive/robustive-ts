@@ -31,7 +31,7 @@
 |---|---|---|
 | R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として宣言できる。宣言は `const` オブジェクトで書き、型は `typeof` で導く（→ D-17） | 必須 |
 | R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
-| R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す。ユースケースごとの型を持つ委譲を、キャストなしで設定できる（`delegateFor`）（→ D-18） | 必須 |
+| R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す。ユースケースごとの型を持つ委譲を、キャストなしで設定できる（`delegateProvider`）（→ D-18） | 必須 |
 | R-13 | `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを、型と実行時（`ReservedDomainName`）の両方で拒否する（→ D-18） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
@@ -94,7 +94,7 @@ DomainRequirements（利用側が宣言）
 |---|---|
 | `keys` | ドメイン名の一覧 |
 | `typeGuards` | ドメイン/ユースケースごとの型ガード（→ R-7） |
-| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateFor?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無ければ `undefined`（→ D-18） |
+| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateProvider?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無ければ `undefined`（→ D-18） |
 
 ## 4. 決定記録
 
@@ -274,7 +274,7 @@ DomainRequirements（利用側が宣言）
 ### D-18: 文字列の名前から Usecase を作る `usecaseFrom`
 
 - 日付: 2026-12-16
-- 決定: `Robustive` のインスタンスに `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateFor?)` を足す。引数の名前4つは `string`、`associatedValues` は `unknown`。4つの名前がすべて宣言にあれば `Usecase` を返し、1つでも無ければ `undefined` を返す。返った `Usecase` は `R.domain.usecase.course.scene(values, id)` で作ったものと同じで、`set` / `interactedBy` / `progress` がそのまま使える。
+- 決定: `Robustive` のインスタンスに `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateProvider?)` を足す。引数の名前4つは `string`、`associatedValues` は `unknown`。4つの名前がすべて宣言にあれば `Usecase` を返し、1つでも無ければ `undefined` を返す。返った `Usecase` は `R.domain.usecase.course.scene(values, id)` で作ったものと同じで、`set` / `interactedBy` / `progress` がそのまま使える。
 - 経緯: バックエンドの HTTP ハンドラは、道の文字列と本文から `Usecase` を作る。`R` は Proxy なので型からは引けず、利用側（prototype-boilerplate、Inspector、robustive-java-poc の TS 写し）は `R[domain] as unknown as Record<…>` のキャストを3段重ねて `factory[route.scene](associatedValues, id)` と書いていた。また Proxy は `Object.prototype` の名前を照合しない（→ T-12）ので、利用側が `!(scene in Object.prototype)` を自前で足していた。robustive-java からの指示書（`robustive-java/docs/handoff/to-robustive-ts-entry.md`）を受けて検討した。
 - 照合のしかた: domain と usecase は `requirements` を、scene は `static scenes` の `scenes[course]` を、いずれも `Object.prototype.hasOwnProperty` で引く。Proxy を通さないので、`constructor` や `toString` などの名前も宣言に無ければ `undefined` になる。course は `basics` / `alternatives` / `goals` のどれかでなければ `undefined`。
 - 見つからないときに throw しない理由: 外から来た文字列を引く関数なので、見つからないのは異常ではなく通常の分岐（HTTP なら 404）。`R.domain.usecase.course.scene` の側は、コードの書き間違いなので throw のまま（→ D-17）。
@@ -284,7 +284,7 @@ DomainRequirements（利用側が宣言）
   - 「外から始めてよいシーンか」の判断。ライブラリが見るのは、名前が宣言にあるかだけ。`goals` のシーンも、宣言にあれば作る。
   - associated values の形の検査。最初のコンテキストの型は `Context` だが、実際の中身は渡されたままなので、利用側の `delegate.next` が最初の1歩で確かめる。
 - 返り値の型: `AllUsecasesOverDomain<R> | undefined`（全ユースケースの和）。どのユースケースになるかは実行時に決まるので、コンパイラが付けられる型は和まで。`interactedBy` は和のまま呼べて、結果の `directive` は要求定義で宣言した指示の和になる。`usecase.domain` / `usecase.name` で絞れば、そのユースケースの型になる。
-- 委譲の渡し方（`delegateFor`）: 和の型の `set` は、全ユースケースを扱える委譲を求める（委譲は `next` の引数でシーンを受け取る側なので）。1つのユースケース専用の委譲は渡せない。そこで、委譲そのものではなく、**名前から委譲を作る関数**を7つめの引数で受け取る。型は `DelegateFor<R> = <D, U>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>`。関数は D と U について総称なので、コンパイラは「どのユースケースについても、その型に合う委譲を返すこと」を検査する。ライブラリは、照合を通った名前でこの関数を1回だけ呼び、返った委譲を設定する。名前が宣言に無ければ呼ばない。省略できる（`Scenario` のコンストラクタで委譲を設定するユースケースには要らない）。
+- 委譲の渡し方（`delegateProvider`）: 和の型の `set` は、全ユースケースを扱える委譲を求める（委譲は `next` の引数でシーンを受け取る側なので）。1つのユースケース専用の委譲は渡せない。そこで、委譲そのものではなく、**名前から委譲を作る関数**を7つめの引数で受け取る。型は `DelegateProvider<R> = <D, U>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>`。関数は D と U について総称なので、コンパイラは「どのユースケースについても、その型に合う委譲を返すこと」を検査する。ライブラリは、照合を通った名前でこの関数を1回だけ呼び、返った委譲を設定する。名前が宣言に無ければ呼ばない。省略できる（`Scenario` のコンストラクタで委譲を設定するユースケースには要らない）。
   - 利用側は、型引数を明示して書く必要がある（`<D extends …, U extends …>(domain: D, usecase: U) => …`）。省くと、コンパイラが U を `string` と推論して通らない。
 - 型の経緯（2026-12-16）: 最初は返り値を `Usecase<R, NOCARE, NOCARE>` とした。この型では、シーンが `Scenes`、指示が `unknown` に落ち、利用側（prototype-boilerplate）のハンドラは、委譲を `set` に渡すところと結果を受けるところの2箇所に `as` が要った。全ユースケースが同じシーン定義を持つフィクスチャで型テストを書いたため、公開するまで気付けなかった。次の案を順に検討して、今の形にした。
   - `InferScenes` / `InferDirective` / `Context` / `SceneFactory` / `ContextFactory` を、型引数が `NOCARE` のとき `NOCARE` を返すように直す — キャストは消えるが、中心の型の多くに `IsAny<…> extends true ? NOCARE : …` が付く。結果から先へ `any` が漏れる。実装したうえで取り消した。
@@ -299,7 +299,7 @@ DomainRequirements（利用側が宣言）
 - 代償と注意:
   - `keys` / `typeGuards` / `usecaseFrom` はドメイン名に使えない（2026-12-16 に追加）。Proxy はドメイン名を先に見るので、これらの名前のドメインを宣言すると、同名のプロパティが隠れて `R.usecaseFrom` が関数でなくなる。外から差し替えられる経路ではない（ドメイン名はソースコードで決まる）が、最初の呼び出しまで気付けないので、`new Robustive(...)` の時点で `ReservedDomainName` を throw する。型の上でも `ConsistentRequirements` が `never` に潰して拒否する。`keys` / `typeGuards` を今まで断っていなかったので挙動の変更だが、2.0.0 に含める。
   - Java 版（robustive-java）とは形が違う。Java 版は委譲の入口を実行する形で、こちらは作るだけ。
-- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型、シーンと指示の型が違うユースケースを混ぜた要求定義で `delegateFor` に型を持つ委譲を渡せること・1つのユースケース専用の委譲を返す関数を拒否すること・結果の指示が宣言した指示の和になること。`test/usecaseFrom.test.ts` で、`delegateFor` を照合を通った名前で1回だけ呼ぶこと・名前が無ければ呼ばないこと。あわせて、prototype-boilerplate の実際のハンドラの写しを、キャスト無しの形に書き換えて、ビルドした型で通ることを確かめた（利用側のファイルは触っていない）。予約された名前のドメインは `test/robustive.test.ts`（throw）と `test/scenes.test-d.ts`（型エラー）で見る。
+- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型、シーンと指示の型が違うユースケースを混ぜた要求定義で `delegateProvider` に型を持つ委譲を渡せること・1つのユースケース専用の委譲を返す関数を拒否すること・結果の指示が宣言した指示の和になること。`test/usecaseFrom.test.ts` で、`delegateProvider` を照合を通った名前で1回だけ呼ぶこと・名前が無ければ呼ばないこと。あわせて、prototype-boilerplate の実際のハンドラの写しを、キャスト無しの形に書き換えて、ビルドした型で通ることを確かめた（利用側のファイルは触っていない）。予約された名前のドメインは `test/robustive.test.ts`（throw）と `test/scenes.test-d.ts`（型エラー）で見る。
 
 ### D-19: 変更の記録は CHANGELOG.md に書く
 

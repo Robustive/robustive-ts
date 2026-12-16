@@ -569,16 +569,16 @@ export type Robustive<R extends DomainRequirements> = Record<"keys", DomainKeys<
  * `directive` from untrusted input and validate the values in `delegate.next`.
  *
  * Which usecase comes back is not known statically, so the result is the union of all usecases.
- * A delegate for one particular usecase cannot be passed to `set` of that union; give `delegateFor` instead.
+ * A delegate for one particular usecase cannot be passed to `set` of that union; give `delegateProvider` instead.
  */
-export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string, delegateFor?: DelegateFor<R>) => AllUsecasesOverDomain<R> | undefined;
+export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string, delegateProvider?: DelegateProvider<R>) => AllUsecasesOverDomain<R> | undefined;
 
 /**
  * Makes the delegate of the usecase that `usecaseFrom` creates. It is generic over the domain and the usecase,
  * so the compiler checks that the delegate matches the scenes and the directive of every usecase.
  * It is called once, with the names that have been found in the requirements.
  */
-export type DelegateFor<R extends DomainRequirements> = <D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>;
+export type DelegateProvider<R extends DomainRequirements> = <D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>;
 
 const reservedDomainNames: readonly string[] = ["keys", "typeGuards", "usecaseFrom"] satisfies ReservedDomainNames[];
 type ReservedDomainNames = "keys" | "typeGuards" | "usecaseFrom";
@@ -620,7 +620,7 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
         }, {}) as Robustive<R>["typeGuards"];
         // Looks the names up with hasOwnProperty instead of going through the proxies,
         // so that names on Object.prototype are not mistaken for declared ones (see docs/SPEC.md D-18).
-        this.usecaseFrom = (domain, usecase, course, scene, associatedValues, id, delegateFor) => {
+        this.usecaseFrom = (domain, usecase, course, scene, associatedValues, id, delegateProvider) => {
             if (!hasOwn(requirements, domain) || !hasOwn(requirements[domain], usecase)) { return undefined; }
             // The names are only known at runtime, so the concrete scenes type cannot be recovered here.
             const scenario = requirements[domain][usecase] as TypedScenarioConstructor<R, NOCARE, NOCARE>;
@@ -628,8 +628,8 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             const withValues = (typeof associatedValues === "object" && associatedValues !== null) ? associatedValues : {};
             const context = { ...withValues, scene, course };
             const created = createUsecase<R, NOCARE, NOCARE>(domain, usecase, course as Courses, scene, context, id ?? generateId(8), scenario);
-            if (delegateFor !== undefined) {
-                created.set(delegateFor(domain as NOCARE, usecase as NOCARE));
+            if (delegateProvider !== undefined) {
+                created.set(delegateProvider(domain as NOCARE, usecase as NOCARE));
             }
             return created as AllUsecasesOverDomain<R>;
         };

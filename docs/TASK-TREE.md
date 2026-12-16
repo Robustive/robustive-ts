@@ -115,8 +115,8 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
 - [x] **T-15** `usecaseFrom` が返す Usecase を、キャストなしで使えるようにする（利用側 prototype-boilerplate からの要望、2026-12-16）→ SPEC D-18
   - [x] T-15.1 原因を特定: 返り値の `Usecase<R, NOCARE, NOCARE>` では、シーンが `Scenes`、指示が `unknown` に落ち、型を持つ委譲を `set` に渡せず、結果も利用側の型に入らなかった
   - [-] T-15.2 型引数が `NOCARE` のとき `NOCARE` を返すように中心の型を直す案。実装したが、`IsAny` が多くの型に付くのを避けるため取り消した（2026-12-16、利用者の判断）
-  - [x] T-15.3 返り値を全ユースケースの和（`AllUsecasesOverDomain<R>`）に変え、委譲を作る総称の関数（`DelegateFor<R>`）を7つめの引数で受け取る形にした。中心の型は変えていない → SPEC D-18
-  - [x] T-15.4 `test/usecaseFrom.test-d.ts` を、シーンと指示が違うユースケースを混ぜた要求定義で書き直した。`test/usecaseFrom.test.ts` に `delegateFor` の3件を追加。prototype-boilerplate のハンドラの写しでも、キャスト無しで通ることを確認
+  - [x] T-15.3 返り値を全ユースケースの和（`AllUsecasesOverDomain<R>`）に変え、委譲を作る総称の関数（`DelegateProvider<R>`）を7つめの引数で受け取る形にした。中心の型は変えていない → SPEC D-18
+  - [x] T-15.4 `test/usecaseFrom.test-d.ts` を、シーンと指示が違うユースケースを混ぜた要求定義で書き直した。`test/usecaseFrom.test.ts` に `delegateProvider` の3件を追加。prototype-boilerplate のハンドラの写しでも、キャスト無しで通ることを確認
   - [x] T-15.5 README、`docs/handoff/usecase-from.md`、`CHANGELOG.md` を書き換えた
 - [~] **T-16** 2.0.0 を取り消し、1.3.0 として出し直す → SPEC D-20
   - [x] T-16.1 方針を決定（2026-12-16、利用者）: 利用者がひとりなので、破壊的変更を含むが 1.3.0 として出す。2.0.0 は取り消す

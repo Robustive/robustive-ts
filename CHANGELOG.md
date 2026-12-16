@@ -44,9 +44,9 @@ This release contains breaking changes although it is a minor version: the packa
 ### Added
 
 - `withValues<T>()` and `empty`, to declare the associated values of a scene in a value.
-- `Robustive#usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateFor?)`, which creates a usecase from names known only at runtime, such as the segments of a request path. It returns `undefined` unless all four names are declared. The associated values are copied as they are: drop `directive` from untrusted input before passing it.
-- `delegateFor`, the last argument of `usecaseFrom`, makes the delegate from the names. It is generic over the domain and the usecase, so a delegate typed for each usecase can be set without casts, and the result of `interactedBy` carries the directives declared in the requirements.
-- The `UnknownScene` and `ReservedDomainName` errors, and the `ConsistentRequirements`, `UsecaseFrom` and `DelegateFor` types.
+- `Robustive#usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateProvider?)`, which creates a usecase from names known only at runtime, such as the segments of a request path. It returns `undefined` unless all four names are declared. The associated values are copied as they are: drop `directive` from untrusted input before passing it.
+- `delegateProvider`, the last argument of `usecaseFrom`, makes the delegate from the names. It is generic over the domain and the usecase, so a delegate typed for each usecase can be set without casts, and the result of `interactedBy` carries the directives declared in the requirements.
+- The `UnknownScene` and `ReservedDomainName` errors, and the `ConsistentRequirements`, `UsecaseFrom` and `DelegateProvider` types.
 
 ## [1.2.0] - 2026-09-22
 
