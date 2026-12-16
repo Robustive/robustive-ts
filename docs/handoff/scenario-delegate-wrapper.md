@@ -8,7 +8,7 @@
 
 ## 1. 結論
 
-入れた。名前は `ScenarioDelegateWrapper`、形は継ぐためのクラス。版は 1.4.0（この文書を書いた時点では、ブランチ `feature/scenario-delegate-wrapper` にあり、未公開）。
+入れた。名前は `ScenarioDelegateWrapper`、形は継ぐためのクラス。版は 1.4.0（2026-12-16 に npm へ公開した）。
 
 ## 2. 決める点への答え
 
