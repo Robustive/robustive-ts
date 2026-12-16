@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし。v2.0.0 を 2026-12-16 に公開した。次の候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 2.0.0 への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
+T-15 — `usecaseFrom` の型の直し（ブランチ `fix/usecase-from-types`）。マージと 2.0.1 の公開は利用者の指示を待つ
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -112,6 +112,12 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-14.4 PR #6 をマージ（利用者、2026-12-16）
   - [x] T-14.5 master（`a33af7f`）に `v2.0.0` タグを打って push（利用者、2026-12-16）
   - [x] T-14.6 公開を確認: publish ワークフローは全ステップ成功。npm の `latest` は 2.0.0。GitHub Release `v2.0.0` が自動で作られ Latest になった。npm レジストリへの反映は、ワークフローの完了からおよそ3分かかった（直後は 1.2.0 のままに見える）
+- [~] **T-15** `usecaseFrom` が返す Usecase の型を、キャストなしで使えるように直す（利用側 prototype-boilerplate からの要望、2026-12-16）→ SPEC D-18（改訂）
+  - [x] T-15.1 原因を特定: D と U が `NOCARE` のとき、`InferScenes` が `Scenes`、`InferDirective` が `unknown`、`Context` が `never` に落ちていた
+  - [x] T-15.2 SPEC D-18 を改訂。`InferScenes` / `InferDirective` / `Context` / `SceneFactory` / `ContextFactory` の型を、`NOCARE` のとき `NOCARE` を返すように直した（実行時のコードは変えていない）
+  - [x] T-15.3 `test/usecaseFrom.test-d.ts` に、シーンと指示が違うユースケースを混ぜた型テストを追加。利用側のハンドラの写しでも、キャスト2つを外して通ることを確認
+  - [x] T-15.4 `docs/handoff/usecase-from.md` の 2.4 を訂正。`CHANGELOG.md` の Unreleased に記載
+  - [ ] T-15.5 レビューして master へマージし、2.0.1 として公開する（version の変更とタグは、利用者の指示を待つ）
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

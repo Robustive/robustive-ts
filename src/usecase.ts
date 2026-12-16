@@ -66,8 +66,11 @@ const assertScene = (scenes: Scenes, course: Courses, scene: string, domain?: st
     }
 };
 
+type IsAny<T> = 0 extends (1 & T) ? true : false;
+
 // Convert Scenes into Discriminated Union like { scene: "...", ... }
-export type Context<Z extends Scenes, Directive = null> = {
+// When the scenes are not known statically (Z is NOCARE), the context is NOCARE as well, instead of collapsing to never (see docs/SPEC.md D-18).
+export type Context<Z extends Scenes, Directive = null> = IsAny<Z> extends true ? NOCARE : {
     readonly [K in keyof Flatten<Z>]: K extends `${ infer C }.${ infer S }`
         ? Flatten<Z>[K] extends Empty
             ? { scene: S; course: C; directive?: Directive }
@@ -82,7 +85,7 @@ export type ContextOf<Z extends Scenes, C extends Courses, Directive = null> = {
         : { scene: S; course: C; directive?: Directive } & Z[C][S]
 }[keyof Z[C]];
 
-type SceneFactory<Z extends Scenes, C extends Courses> = Z[C] extends Empty
+type SceneFactory<Z extends Scenes, C extends Courses> = IsAny<Z> extends true ? NOCARE : Z[C] extends Empty
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: K
@@ -102,7 +105,7 @@ const SceneFactory = class SceneFactory<C extends Courses> {
     }
 } as new <Z extends Scenes, C extends Courses>(scenes: Z, course: C) => SceneFactory<Z, C>;
 
-type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C] extends Empty
+type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = IsAny<Z> extends true ? NOCARE : Z[C] extends Empty
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: Z[C][K] extends Empty
@@ -147,7 +150,8 @@ type UsecaseKeys<R extends DomainRequirements, D extends keyof R> = {
     [U in keyof R[D]]: U
 };
 
-export type InferScenes<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = {
+// When the domain or the usecase is not known statically (NOCARE), the scenes and the directive are NOCARE as well (see docs/SPEC.md D-18).
+export type InferScenes<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = IsAny<D> extends true ? NOCARE : IsAny<U> extends true ? NOCARE : {
     [U in keyof R[D]]: R[D][U] extends {
         new (domain: string, usecase: string, id: string): Scenario<infer Z extends Scenes, NOCARE>
     }
@@ -155,7 +159,7 @@ export type InferScenes<R extends DomainRequirements, D extends keyof R, U exten
         : never
 }[U];
 
-export type InferDirective<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = {
+export type InferDirective<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> = IsAny<D> extends true ? NOCARE : IsAny<U> extends true ? NOCARE : {
     [U in keyof R[D]]: R[D][U] extends {
         new (domain: string, usecase: string, id: string): Scenario<NOCARE, infer Directive>
     }

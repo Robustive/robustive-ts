@@ -48,4 +48,12 @@ if (usecase === undefined) return notFound()   // 404
 
 ### 2.4 型
 
-返り値は `Usecase<R, NOCARE, NOCARE>`。`set` に渡す委譲や結果の型は緩い。今のハンドラが手で書いている `{ set(delegate: unknown): void; interactedBy(actor: unknown): Promise<UsecaseOutcome> }` のキャストは要らなくなる。
+返り値は `Usecase<R, NOCARE, NOCARE>`。シーン・指示・コンテキストの型は `NOCARE` になるので、型を持つ委譲をそのまま `set` に渡せ、`interactedBy` の結果は利用側の型（`UsecaseOutcome`）にそのまま返せる。
+
+```ts
+const delegate = new BackendScenarioDelegate(choreography, { entry: true, log: options.log })
+usecase.set(delegate)
+return usecase.interactedBy(actor)
+```
+
+**訂正（2026-12-16）**: この節は当初「手書きのキャストは要らなくなる」と書いたが、2.0.0 の型では成り立たなかった（委譲を渡すところと、結果を受けるところに `as` が要る）。上の形で書けるのは、2.0.0 の次の版から。経緯は SPEC D-18 の改訂。

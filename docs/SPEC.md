@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-12-16
+最終更新: 2026-12-16（D-18 改訂）
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -283,7 +283,10 @@ DomainRequirements（利用側が宣言）
   - **`directive` などの項目を本文から捨てる**。最初のコンテキストに truthy な `directive` があると、`interactedBy` は1歩も進まずに成功で終わる（→ D-7）。外から来た本文をそのまま渡してはいけない。
   - 「外から始めてよいシーンか」の判断。ライブラリが見るのは、名前が宣言にあるかだけ。`goals` のシーンも、宣言にあれば作る。
   - associated values の形の検査。最初のコンテキストの型は `Context` だが、実際の中身は渡されたままなので、利用側の `delegate.next` が最初の1歩で確かめる。
-- 返り値の型: ドメインとユースケースを型で絞れないので、`Usecase<R, NOCARE, NOCARE>` とする。`set` に渡す委譲や `InteractResult` の型は緩くなる。絞りたいときは `usecase.domain` / `usecase.name` を見て、利用側でキャストする。
+- 返り値の型: ドメインとユースケースを型で絞れないので、`Usecase<R, NOCARE, NOCARE>` とする。このとき、シーン・指示・コンテキストの型は **`NOCARE` になる**。型を持つ委譲をそのまま `set` に渡せ、`interactedBy` の結果は利用側の型にそのまま代入できる。絞りたいときは `usecase.domain` / `usecase.name` を見る。
+  - 改訂（2026-12-16、2.0.0 の公開後）: 2.0.0 では、ドメインとユースケースが `NOCARE` のとき `InferScenes` が `Scenes`、`InferDirective` が `unknown`、`Context` が `never` に落ちていた。そのため利用側（prototype-boilerplate）のハンドラは、委譲を `set` に渡すところと結果を受けるところの2箇所に `as` が要り、申し送りの「手書きのキャストは要らなくなる」が成り立たなかった。`InferScenes` / `InferDirective` は D か U が `NOCARE` なら、`Context` / `SceneFactory` / `ContextFactory`（つまり `Scenario<NOCARE, NOCARE>` の `keys` と `basics` など）は Z が `NOCARE` なら、`NOCARE` を返すように直した。名前を型で書いたとき（`Usecase<R, "d", "u">`）の型は変わらない。
+  - 緩める相手を `unknown` にしない理由: 利用側の委譲は、ユースケースごとの具体的なシーンの型を持つ。`unknown` や `Scenes` では、反変の位置（`next` の引数）で代入できず、結局キャストが要る。実行時に名前が決まる経路は、型推論を意図的に諦める場所なので、このライブラリの目印である `NOCARE` を使う。
+  - 検証のしかた: 2.0.0 のときは、全ユースケースが同じシーン定義を持つフィクスチャで型テストを書いたため、問題に気付けなかった。`test/usecaseFrom.test-d.ts` に、シーンと指示の型が違うユースケースを混ぜた要求定義と、型を持つ委譲、利用側の結果の型を置いて、キャストなしで通ることを見る。あわせて、prototype-boilerplate の実際のハンドラの写しからキャスト2つを外し、直した型で通ること・2.0.0 の型では通らないことを確かめた（利用側のファイルは触っていない）。
 - 却下した案:
   - 委譲に「入口」のメソッド（`entry` / `startFrom`）を足し、ライブラリが最初の1歩でそれを呼ぶ（指示書の案。Java 版はこの形）— 検査と実行が1つのメソッドに混ざり、委譲の役目が増える。利用側は今も `delegate.next` の最初の1歩で同じことをしていて、困っていない。
   - 委譲に検査だけのメソッド（`canStartFrom`）を足し、生の値を `raw` の下に包んだ別の形のコンテキストで始める — `directive` の偽装と利用側の旗（`entryPending`）は消えるが、`next` が受け取るコンテキストの型が2種類になる。得るものに対して変更が大きい。

@@ -4,6 +4,12 @@ All notable changes to `@robustive/robustive-ts` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
 
+## [Unreleased]
+
+### Fixed
+
+- The usecase returned by `usecaseFrom` could not take a typed delegate in `set`, and the result of its `interactedBy` could not be assigned to a caller-defined type, without casts. When the domain and the usecase are not known statically, the scenes, the directive and the context are now `NOCARE`, where they used to be `Scenes`, `unknown` and `never`. Types written with literal names, such as `Usecase<R, "authentication", "signIn">`, are unchanged.
+
 ## [2.0.0] - 2026-12-16
 
 ### Changed
@@ -59,5 +65,6 @@ The first release on the npm registry. Earlier versions were published to GitHub
 
 - The README described classes that no longer existed (`BaseScenario`, `MutableContext`). It now follows the current API, and its examples are type-checked by the test suite.
 
+[Unreleased]: https://github.com/Robustive/robustive-ts/compare/v2.0.0...HEAD
 [2.0.0]: https://github.com/Robustive/robustive-ts/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/Robustive/robustive-ts/compare/v1.1.5...v1.2.0
