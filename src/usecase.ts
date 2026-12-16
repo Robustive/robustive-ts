@@ -625,7 +625,11 @@ export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase
 /**
  * Makes the delegate of the usecase that `usecaseFrom` creates. It is generic over the domain and the usecase,
  * so the compiler checks that the delegate matches the scenes and the directive of every usecase.
- * It is called once, with the names that have been found in the requirements.
+ *
+ * `usecaseFrom` guarantees the order: it checks all four names (domain, usecase, course and scene) first,
+ * creates the usecase, and only then calls this function, once, with the domain and the usecase it has found
+ * in the requirements. If any of the names is not declared, it returns `undefined` without calling it.
+ * So it is safe to look up a table of your own with the names as they are.
  */
 export type DelegateProvider<R extends DomainRequirements> = <D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>;
 

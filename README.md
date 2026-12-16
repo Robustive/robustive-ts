@@ -310,6 +310,8 @@ const found = U.usecaseFrom(domain, usecase, course, scene, body, undefined
 
 Here `delegates` is a table of your own, typed as `{ [D in keyof Requirements]: { [U in keyof Requirements[D]]: () => IScenarioDelegate<InferScenes<Requirements, D, U>, InferDirective<Requirements, D, U>> } }`.
 
+The function is called only after all four names have been checked and the usecase has been created, once, with the declared domain and usecase. If any name is not declared, `usecaseFrom` returns `undefined` without calling it. This order is guaranteed, so the function can look up your table with the names as they are, even when they come from a request path.
+
 `usecaseFrom` only checks the names. The rest is up to you:
 
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.

@@ -129,6 +129,24 @@ describe("usecaseFrom: delegateProvider", () => {
         expect(result.performedScenario.map(context => context.scene)).toEqual(["userInputs", "invalid"]);
     });
 
+    it.each([
+        ["__proto__", "signIn", "basics", "userInputs"]
+        , ["constructor", "signIn", "basics", "userInputs"]
+        , ["authentication", "__proto__", "basics", "userInputs"]
+        , ["authentication", "constructor", "basics", "userInputs"]
+        , ["authentication", "signIn", "__proto__", "userInputs"]
+        , ["authentication", "signIn", "basics", "__proto__"]
+        , ["authentication", "signIn", "basics", "toString"]
+        , ["typo", "signIn", "basics", "userInputs"]
+    ])("4つの名前を全部確かめたあとでしか呼ばない（公開の約束）: %s/%s/%s/%s", (domain, usecase, course, scene) => {
+        // 利用側は、渡された名前で自分の表をそのまま引く。照合の前に呼ぶと、宣言に無い名前で引かせることになる
+        const calls: string[][] = [];
+        const delegateProvider: DelegateProvider<Requirements> = (d, u) => { calls.push([d, u]); return {}; };
+
+        expect(R.usecaseFrom(domain, usecase, course, scene, {}, undefined, delegateProvider)).toBeUndefined();
+        expect(calls).toEqual([]);
+    });
+
     it("名前が宣言に無ければ呼ばない", () => {
         let called = false;
         const delegateProvider: DelegateProvider<Requirements> = () => { called = true; return {}; };
