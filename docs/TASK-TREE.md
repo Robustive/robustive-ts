@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-16 — 2.0.0 を取り消し、1.3.0 として出し直す。npm の 2.0.0 は取り消し済み。PR #7 のマージ、`v2.0.0` のタグと Release の削除、`v1.3.0` タグの push（公開）は利用者が行う
+なし。v1.3.0 を 2026-12-16 に公開した（2.0.0 は取り消し済み → SPEC D-20）。次の候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 1.3.0 への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -118,15 +118,15 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-15.3 返り値を全ユースケースの和（`AllUsecasesOverDomain<R>`）に変え、委譲を作る総称の関数（`DelegateProvider<R>`）を7つめの引数で受け取る形にした。中心の型は変えていない → SPEC D-18
   - [x] T-15.4 `test/usecaseFrom.test-d.ts` を、シーンと指示が違うユースケースを混ぜた要求定義で書き直した。`test/usecaseFrom.test.ts` に `delegateProvider` の3件を追加。prototype-boilerplate のハンドラの写しでも、キャスト無しで通ることを確認
   - [x] T-15.5 README、`docs/handoff/usecase-from.md`、`CHANGELOG.md` を書き換えた
-- [~] **T-16** 2.0.0 を取り消し、1.3.0 として出し直す → SPEC D-20
+- [x] **T-16** 2.0.0 を取り消し、1.3.0 として出し直す → SPEC D-20
   - [x] T-16.1 方針を決定（2026-12-16、利用者）: 利用者がひとりなので、破壊的変更を含むが 1.3.0 として出す。2.0.0 は取り消す
   - [x] T-16.2 `npm unpublish @robustive/robustive-ts@2.0.0`（利用者、2026-12-16）。レジストリの `versions` が 1.2.0 だけ、`latest` が 1.2.0 に戻ったことを確認
   - [x] T-16.3 `package.json` を 1.3.0 にし、`CHANGELOG.md` の 2.0.0 と 2.0.1 の節を 1.3.0 の節にまとめた。SPEC に D-20 を追加
   - [x] T-16.4 `yarn lint` / `yarn test`（9ファイル・104件）/ `yarn build` を通し、PR #7 を作り直した
-  - [ ] T-16.5 PR #7 をマージする（利用者）
-  - [ ] T-16.6 git のタグ `v2.0.0` と GitHub Release `v2.0.0` を消す（利用者）
-  - [ ] T-16.7 master に `v1.3.0` タグを打って push する（利用者。npm への公開が走る）。タグを打つ日が 2026-12-16 でなければ、先に `CHANGELOG.md` の日付を直す
-  - [ ] T-16.8 公開を確かめる（Actions、npm の `latest` が 1.3.0、GitHub Release。npm への反映は数分かかる）
+  - [x] T-16.5 PR #7 をマージ（利用者、2026-12-16）
+  - [x] T-16.6 git のタグ `v2.0.0` と GitHub Release `v2.0.0` を削除（利用者、2026-12-16）。リモートにも手元にも残っていないことを確認
+  - [x] T-16.7 master（`4437b85`）に `v1.3.0` タグを打って push（利用者、2026-12-16）
+  - [x] T-16.8 公開を確認: publish ワークフローは成功。npm の `versions` は 1.2.0 と 1.3.0、`latest` は 1.3.0。GitHub Release `v1.3.0` が自動で作られ Latest になった。npm への反映は、今回もワークフローの完了から2〜3分かかった
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
