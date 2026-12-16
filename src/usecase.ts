@@ -472,6 +472,15 @@ type ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends 
 type TypedScenarioConstructor<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> =
     (new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) & { readonly scenes: InferScenes<R, D, U> };
 
+const createUsecase = <R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(domain: D, usecase: U, course: Courses, scene: string, context: object, id: string, scenario: TypedScenarioConstructor<R, D, U>): Usecase<R, D, U> => {
+    const s = new scenario(domain, usecase, id);
+    const usecaseImple = new UsecaseImple<R, D, U>(id, domain, usecase, context as Context<InferScenes<R, D, U>, InferDirective<R, D, U>>, s);
+    return Object.freeze(Object.assign(usecaseImple, { "domain": domain, "name" : usecase, scene, course })) as Usecase<R, D, U>;
+};
+
+const hasOwn = (target: object, key: string): boolean => Object.prototype.hasOwnProperty.call(target, key);
+const courses: readonly string[] = ["basics", "alternatives", "goals"] satisfies Courses[];
+
 const ScenarioFactory = class ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses> {
     constructor(domain: D, usecase: U, course: C, scenario: TypedScenarioConstructor<R, D, U>) {
         return new Proxy(this, {
@@ -490,10 +499,7 @@ const ScenarioFactory = class ScenarioFactory<R extends DomainRequirements, D ex
                             withValues = a0 as ContextualValues | undefined;
                             id = (typeof a1 === "string") ? a1 : generateId(8);
                         }
-                        const context = Object.assign(withValues || {}, { "scene" : prop, course }) as unknown as Context<InferScenes<R, D, U>, InferDirective<R, D, U>>;
-                        const s = new scenario(domain, usecase, id);
-                        const usecaseImple = new UsecaseImple<R, D, U>(id, domain, usecase, context, s);
-                        return Object.freeze(Object.assign(usecaseImple, { "domain": domain, "name" : usecase, "scene": prop, course }));
+                        return createUsecase<R, D, U>(domain, usecase, course, prop, Object.assign(withValues || {}, { "scene" : prop, course }), id, scenario);
                     };
                 }
                 return Reflect.get(target, prop, receiver);
@@ -552,13 +558,22 @@ export type Robustive<R extends DomainRequirements> = Record<"keys", DomainKeys<
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         [U in keyof R[D]] : (scenario: Scenario<any, any>) => scenario is Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>
     }
-}> & {
+}> & Record<"usecaseFrom", UsecaseFrom<R>> & {
     [D in StringKeyof<R>] : UsecaseSelector<R, D>;
 };
+
+/**
+ * Creates a usecase from names that are only known at runtime, such as the segments of a request path
+ * (see docs/SPEC.md D-18). Returns `undefined` unless all four names are declared.
+ * The associated values are copied into the first context as they are: the caller must drop
+ * `directive` from untrusted input and validate the values in `delegate.next`.
+ */
+export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase: string, course: string, scene: string, associatedValues?: unknown, id?: string) => Usecase<R, NOCARE, NOCARE> | undefined;
 
 export const Robustive = class _Robustive<R extends DomainRequirements> {
     readonly keys: DomainKeys<R>;
     readonly typeGuards: Robustive<R>["typeGuards"];
+    readonly usecaseFrom: UsecaseFrom<R>;
     constructor(requirements: R) {
         const domainKeys = Object.keys(requirements);
         this.keys = domainKeys.reduce<Record<string, string>>((keys, domain) => {
@@ -579,6 +594,17 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             }, {}) as Record<string, (scenario: Scenario<NOCARE, NOCARE>) => boolean>;
             return guards;
         }, {}) as Robustive<R>["typeGuards"];
+        // Looks the names up with hasOwnProperty instead of going through the proxies,
+        // so that names on Object.prototype are not mistaken for declared ones (see docs/SPEC.md D-18).
+        this.usecaseFrom = (domain, usecase, course, scene, associatedValues, id) => {
+            if (!hasOwn(requirements, domain) || !hasOwn(requirements[domain], usecase)) { return undefined; }
+            // The names are only known at runtime, so the concrete scenes type cannot be recovered here.
+            const scenario = requirements[domain][usecase] as TypedScenarioConstructor<R, NOCARE, NOCARE>;
+            if (!courses.includes(course) || !hasOwn(scenario.scenes[course as Courses], scene)) { return undefined; }
+            const withValues = (typeof associatedValues === "object" && associatedValues !== null) ? associatedValues : {};
+            const context = { ...withValues, scene, course };
+            return createUsecase<R, NOCARE, NOCARE>(domain, usecase, course as Courses, scene, context, id ?? generateId(8), scenario);
+        };
 
         return new Proxy(this, {
             get(target, prop, receiver) { // prop = domain

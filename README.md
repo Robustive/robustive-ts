@@ -282,6 +282,28 @@ if (U.typeGuards.authentication.signIn(scenario)) {
 
 The generated `keys` let you refer to names without repeating string literals: `U.keys.authentication`, `U.authentication.keys.signIn` and `U.authentication.signIn.keys.basics.userStartsSignInProcess`.
 
+### Create a Usecase from names known only at runtime
+
+A backend handler receives the domain, usecase, course and scene as strings, and the associated values as an unchecked body. `usecaseFrom` creates the same `Usecase` as `U.domain.usecase.course.scene(values, id)` from them. It returns `undefined`, instead of throwing, unless all four names are declared.
+
+```typescript
+declare const path: string;   // "authentication/signIn/basics/userStartsSignInProcess"
+declare const body: unknown;
+
+const [domain, usecase, course, scene] = path.split("/");
+const found = U.usecaseFrom(domain, usecase, course, scene, body);
+if (found === undefined) {
+    throw new Error("404");
+}
+const outcome = await found.interactedBy(new Nobody());
+```
+
+`usecaseFrom` only checks the names. The rest is up to you:
+
+- **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
+- Decide whether the scene may be started from outside. Any declared scene is accepted, including those in `goals`.
+- Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
+
 ### SwiftEnum
 
 `SwiftEnum` builds a Swift-like enum with associated values. Cases are frozen once created.

@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-12-14
+最終更新: 2026-12-16
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-11 — シーン定義を値で書く形へ切り替える（ブランチ `feature/scenes-as-values`）。破壊的変更なので次のリリースは 2.0.0。バージョンを上げるときは T-9（CHANGELOG）を先に
+T-11 / T-13 — シーン定義を値で書く形へ切り替え、文字列の名前から Usecase を作る `usecaseFrom` を足す（どちらもブランチ `feature/scenes-as-values`）。破壊的変更なので次のリリースは 2.0.0。バージョンを上げるときは T-9（CHANGELOG）を先に
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -96,6 +96,14 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-11.6 README と `test/readme.test-d.ts` を新形式へ。`SignIn` 定数（文字列の enum 代わり）は廃止し、`case` は文字列リテラルに
   - [x] T-11.7 `yarn lint` / `yarn test`（7ファイル・63件）/ `yarn build` を通した。`types/usecase.d.ts` に `empty` / `withValues` / `UnknownScene` と `scenes` 要求が現れることを確認
   - [ ] T-11.8 `feature/scenes-as-values` をレビューして master へマージする。リリースは T-9（CHANGELOG）とバージョン 2.0.0 の設定を経てから
+- [~] **T-13** 文字列の名前から `Usecase` を作る `Robustive#usecaseFrom` を足す → SPEC D-18, R-12
+  - [x] T-13.1 方針を決定（2026-12-16）: 2.0.0 だけに入れる、型は分けない、ライブラリは作るだけ（委譲には何も足さない）、見つからなければ `undefined`、名前は `usecaseFrom` → SPEC D-18
+  - [x] T-13.2 SPEC を改訂: R-12 / 3.3 / D-18
+  - [x] T-13.3 `src/usecase.ts` に実装（`UsecaseFrom` 型、`createUsecase` に生成を寄せて `ScenarioFactory` と共用）。`test/usecaseFrom.test.ts`（25件）と `test/usecaseFrom.test-d.ts`（4件）を追加
+  - [x] T-13.4 README に使い方と、利用側が受け持つこと（`directive` を捨てる、など）を書き、`test/readme.test-d.ts` に写した
+  - [x] T-13.5 `yarn lint` / `yarn test`（9ファイル・92件）/ `yarn build` を通した
+  - [x] T-13.6 robustive-java への返事と、利用側の置き換え手順を `docs/handoff/usecase-from.md` に書いた。利用側のリポジトリは直していない
+  - [ ] T-13.7 T-11.8 と合わせてレビューし、master へマージする
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

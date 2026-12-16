@@ -208,6 +208,17 @@ const usecaseFromState = U.authentication
 const PlainValidationResult = new SwiftEnum<ValidationResult>();
 const plain = PlainValidationResult.invalid({ reason: "empty id" });
 
+// ---- 12. 文字列の名前から作る（README の "Create a Usecase from names known only at runtime"） ----
+declare const path: string;
+declare const body: unknown;
+
+const [domainName, usecaseName, courseName, sceneName] = path.split("/");
+const found = U.usecaseFrom(domainName, usecaseName, courseName, sceneName, body);
+if (found === undefined) {
+    throw new Error("404");
+}
+const outcome = await found.interactedBy(new Nobody());
+
 describe("README の例", () => {
     it("現行 API のままコンパイルできる", () => {
         // このファイル全体が型検査を通ること自体が検証にあたる。
@@ -217,5 +228,6 @@ describe("README の例", () => {
         expectTypeOf(plain.case).toEqualTypeOf<"invalid">();
         expectTypeOf(plain.reason).toEqualTypeOf<string>();
         expectTypeOf(PlainValidationResult.keys.invalid).toEqualTypeOf<"invalid">();
+        expectTypeOf(outcome).toHaveProperty("performedScenario");
     });
 });

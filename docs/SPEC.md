@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-12-15
+最終更新: 2026-12-16
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -31,6 +31,7 @@
 |---|---|---|
 | R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として宣言できる。宣言は `const` オブジェクトで書き、型は `typeof` で導く（→ D-17） | 必須 |
 | R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
+| R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す（→ D-18） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -85,6 +86,14 @@ DomainRequirements（利用側が宣言）
 | `next` | 必須 | 現シーンから次シーンへの分岐。未実装なら `Scenario#next` が reject する |
 | `authorize` | 任意 | アクターの実行可否。未実装なら認可を課さない（`Scenario#authorize` が `true` を返す）。`false` を返した場合のみ `ActorNotAuthorizedToInteractIn` で reject する（→ D-12） |
 | `complete` | 任意 | 正常・異常いずれの終了時にも呼ばれる後処理 |
+
+`Robustive` のインスタンスが持つ、ドメイン名以外のプロパティ:
+
+| プロパティ | 役割 |
+|---|---|
+| `keys` | ドメイン名の一覧 |
+| `typeGuards` | ドメイン/ユースケースごとの型ガード（→ R-7） |
+| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無ければ `undefined`（→ D-18） |
 
 ## 4. 決定記録
 
@@ -260,6 +269,29 @@ DomainRequirements（利用側が宣言）
 - 検証: `test/scenes.test.ts` で、正当なシーン名は通ること・不正なシーン名は `ScenarioFactory` / `ContextFactory` / `SceneFactory` のいずれでも `UnknownScene` で throw すること。`test/scenes.test-d.ts` で、`typeof` が従来の型定義と同じ形になること・`static scenes` の無いクラスと `Scenario<Z>` と食い違う `static scenes` を `Robustive` が拒否すること。
 - 検討した懸念（2026-11-07）: 値にするとシーン名がバンドルに残り、外部から遷移の全体像が読めるのではないか。結論は「変更前から残っていた」。`case "scene"` の文字列、`this.basics.scene` のプロパティ名、実行中の `Context` の `scene` はいずれも型ではなく実行時の値で、minifier も既定ではプロパティ名を短縮しない。増えた露出は未参照のシーン名と、一覧が1箇所にまとまることだけ。守るべきはシーン名ではなく、認可やトークン検証などの判断がサーバ側で行われていること。名前を隠す方向（短いコードへの置き換え、プロパティ名の mangle）は採らない。
 - 関連: D-1 の前提（実行時にキーを列挙できない）が崩れたため、Proxy の置き換えを T-12 として積んだ。
+
+### D-18: 文字列の名前から Usecase を作る `usecaseFrom`
+
+- 日付: 2026-12-16
+- 決定: `Robustive` のインスタンスに `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?)` を足す。引数の名前4つは `string`、`associatedValues` は `unknown`。4つの名前がすべて宣言にあれば `Usecase` を返し、1つでも無ければ `undefined` を返す。返った `Usecase` は `R.domain.usecase.course.scene(values, id)` で作ったものと同じで、`set` / `interactedBy` / `progress` がそのまま使える。
+- 経緯: バックエンドの HTTP ハンドラは、道の文字列と本文から `Usecase` を作る。`R` は Proxy なので型からは引けず、利用側（prototype-boilerplate、Inspector、robustive-java-poc の TS 写し）は `R[domain] as unknown as Record<…>` のキャストを3段重ねて `factory[route.scene](associatedValues, id)` と書いていた。また Proxy は `Object.prototype` の名前を照合しない（→ T-12）ので、利用側が `!(scene in Object.prototype)` を自前で足していた。robustive-java からの指示書（`robustive-java/docs/handoff/to-robustive-ts-entry.md`）を受けて検討した。
+- 照合のしかた: domain と usecase は `requirements` を、scene は `static scenes` の `scenes[course]` を、いずれも `Object.prototype.hasOwnProperty` で引く。Proxy を通さないので、`constructor` や `toString` などの名前も宣言に無ければ `undefined` になる。course は `basics` / `alternatives` / `goals` のどれかでなければ `undefined`。
+- 見つからないときに throw しない理由: 外から来た文字列を引く関数なので、見つからないのは異常ではなく通常の分岐（HTTP なら 404）。`R.domain.usecase.course.scene` の側は、コードの書き間違いなので throw のまま（→ D-17）。
+- `associatedValues` の扱い: `null` でないオブジェクトなら、自身の列挙可能なプロパティを最初のコンテキストへ写す（渡されたオブジェクトは書き換えない）。それ以外（`undefined`、文字列、数など）は、値なしとして扱う。`scene` と `course` は、写したあとにライブラリが上書きする。**中身は検査しない**（→ 1.3）。
+- 利用側が受け持つこと（ライブラリはやらない）:
+  - **`directive` などの項目を本文から捨てる**。最初のコンテキストに truthy な `directive` があると、`interactedBy` は1歩も進まずに成功で終わる（→ D-7）。外から来た本文をそのまま渡してはいけない。
+  - 「外から始めてよいシーンか」の判断。ライブラリが見るのは、名前が宣言にあるかだけ。`goals` のシーンも、宣言にあれば作る。
+  - associated values の形の検査。最初のコンテキストの型は `Context` だが、実際の中身は渡されたままなので、利用側の `delegate.next` が最初の1歩で確かめる。
+- 返り値の型: ドメインとユースケースを型で絞れないので、`Usecase<R, NOCARE, NOCARE>` とする。`set` に渡す委譲や `InteractResult` の型は緩くなる。絞りたいときは `usecase.domain` / `usecase.name` を見て、利用側でキャストする。
+- 却下した案:
+  - 委譲に「入口」のメソッド（`entry` / `startFrom`）を足し、ライブラリが最初の1歩でそれを呼ぶ（指示書の案。Java 版はこの形）— 検査と実行が1つのメソッドに混ざり、委譲の役目が増える。利用側は今も `delegate.next` の最初の1歩で同じことをしていて、困っていない。
+  - 委譲に検査だけのメソッド（`canStartFrom`）を足し、生の値を `raw` の下に包んだ別の形のコンテキストで始める — `directive` の偽装と利用側の旗（`entryPending`）は消えるが、`next` が受け取るコンテキストの型が2種類になる。得るものに対して変更が大きい。
+  - `find`（シナリオを引く）と `entry`（Usecase を作る）の2段に分ける — 利用側が欲しいのは `Usecase` だけで、間のシナリオを触る用が無い。
+  - 1.x にも入れる（1.3.0）— 照合の相手である `static scenes` が 1.x には無い（→ D-17）。2.0.0 だけに入れる。
+- 代償と注意:
+  - `usecaseFrom` という名前のドメインを宣言すると、Proxy がドメインを先に返すので、このメソッドは隠れる（`keys` / `typeGuards` と同じ扱い）。
+  - Java 版（robustive-java）とは形が違う。Java 版は委譲の入口を実行する形で、こちらは作るだけ。
+- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型。
 
 ## 5. 未決事項
 
