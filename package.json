@@ -1,6 +1,6 @@
 {
   "name": "@robustive/robustive-ts",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Reactive and OBjective USecase Transactor for TypeScript.",
   "main": "./dist/robustive.umd.js",
   "module": "./dist/robustive.es.js",

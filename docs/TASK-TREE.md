@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-15 — `usecaseFrom` の型の直し（ブランチ `fix/usecase-from-types`）。マージと 2.0.1 の公開は利用者の指示を待つ
+T-15 — `usecaseFrom` の型の直しを 2.0.1 として出す。PR のマージとタグの push（公開）は利用者が行う
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -117,7 +117,9 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-15.2 SPEC D-18 を改訂。`InferScenes` / `InferDirective` / `Context` / `SceneFactory` / `ContextFactory` の型を、`NOCARE` のとき `NOCARE` を返すように直した（実行時のコードは変えていない）
   - [x] T-15.3 `test/usecaseFrom.test-d.ts` に、シーンと指示が違うユースケースを混ぜた型テストを追加。利用側のハンドラの写しでも、キャスト2つを外して通ることを確認
   - [x] T-15.4 `docs/handoff/usecase-from.md` の 2.4 を訂正。`CHANGELOG.md` の Unreleased に記載
-  - [ ] T-15.5 レビューして master へマージし、2.0.1 として公開する（version の変更とタグは、利用者の指示を待つ）
+  - [x] T-15.5 `package.json` を 2.0.1 にし、`CHANGELOG.md` に 2.0.1 の節を書いた（2026-12-16、利用者の指示）。`fix/usecase-from-types` を push し、master への PR を作った
+  - [ ] T-15.6 PR をマージし、master に `v2.0.1` タグを打って push する（利用者。npm への公開が走る）。タグを打つ日が 2026-12-16 でなければ、先に `CHANGELOG.md` の日付を直す
+  - [ ] T-15.7 公開を確かめる（Actions、npm の `latest`、GitHub Release。npm への反映は数分かかる）
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
