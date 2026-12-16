@@ -50,4 +50,5 @@ yarn pack --dry-run            # 公開パッケージに何が入るかの確�
 - `README.md` は現行 API とズレている（`BaseScenario` / `MutableContext` は存在しない）。**README を仕様の根拠にしない**。正は `src/` と `docs/SPEC.md`（→ TASK-TREE T-2）。
 - `prepack` が pack / publish の直前に `yarn build` を走らせる。**Yarn 4 は `yarn install` でも `yarn pack` でも `prepare` を実行しない**ので、`prepare` だけに頼ると `dist` `types` を欠いたパッケージを公開してしまう。`prepare` は npm 経由の git 依存インストール用に残してある。
 - 公開は `v*` タグの push がトリガー（`.github/workflows/publish.yml`）。公開先は npm（→ SPEC D-6）。`package.json` の version 更新とタグ付けが公開操作にあたるので、指示なく行わない。
+- バージョンを上げるときは、同じコミットで `CHANGELOG.md` に節を足す（Keep a Changelog の書式。→ SPEC D-19）。破壊的変更には、直し方を添える。変更の説明は CHANGELOG が正で、GitHub Release のノートは自動生成のまま。日付はタグを打つ日にする。
 - CI の publish 認証は `YARN_NPM_AUTH_TOKEN` に渡す `NPM_TOKEN` シークレット。Yarn 4 は npm の `.npmrc` を読まないので、`setup-node` の `registry-url` を足しても認証は通らない。

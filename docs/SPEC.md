@@ -1,6 +1,6 @@
 # SPEC — robustive-ts
 
-最終更新: 2026-09-20
+最終更新: 2026-12-16
 
 このファイルは仕様の Single Source of Truth。実装がここと食い違ったら、どちらが正しいかを決めてから直す。黙って実装に合わせない。
 
@@ -20,7 +20,7 @@
 
 - UI レイヤの提供。シナリオの実行結果（`InteractResult`）をどう画面に反映するかは利用側の責務。
 - HTTP フレームワークとの統合。かつて `packages/express` が担っていたが削除済みで、復活させない（→ D-4, D-8）。
-- ランタイムのバリデーション。`Context` の妥当性は型でしか守らない。実行時チェックは入れない。
+- `Context` の値の形のランタイムバリデーション。実行時に検証するのはシーン名の存在だけ（→ D-17）で、associated values の形は型でしか守らない。
 - DI コンテナ、状態管理ストア。`Scenario` の依存注入は利用側が `delegate` で行う。
 
 ## 2. 要件
@@ -29,7 +29,10 @@
 
 | ID | 要件 | 優先度 |
 |---|---|---|
-| R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として型で宣言できる | 必須 |
+| R-1 | シナリオを `Scenes`（`basics` / `alternatives` / `goals` の3コース）として宣言できる。宣言は `const` オブジェクトで書き、型は `typeof` で導く（→ D-17） | 必須 |
+| R-11 | 宣言に無いシーン名でのアクセスを実行時に検出し、throw する（→ D-17） | 必須 |
+| R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す（→ D-18） | 必須 |
+| R-13 | `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを、型と実行時（`ReservedDomainName`）の両方で拒否する（→ D-18） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -66,6 +69,9 @@ DomainRequirements（利用側が宣言）
 ### 3.2 データモデル
 
 - `Scenes` = `{ basics, alternatives, goals }`、各コースは `Record<シーン名, オブジェクト>`。値が `Empty` のシーンは associated values なし。
+- シーン定義は値として書く（→ D-17）。`withValues<T>()` が associated values の型 `T` を運び、`empty` が `Empty` を表す。実行時の値はどちらも `{}` で、キー名だけが実体として残る。`satisfies Scenes` で形を縛り、`type XScenes = typeof XScenes` で型を導く。
+- `Scenario` のサブクラスは `static readonly scenes` にその値を持つ。`DomainRequirements` がコンストラクタ型としてこれを要求し、`Robustive` の引数型は `static scenes` の型と `Scenario<Z>` の `Z` が一致することまで検査する（`ConsistentRequirements`）。
+- Proxy 系ファクトリ（`ScenarioFactory` / `ContextFactory` / `SceneFactory`）は、アクセスされたシーン名が `scenes[course]` のキーに無ければ `UnknownScene` を throw する。`ScenarioFactory` はコンストラクタの static から、`Scenario` 内の2つは `new.target` から値を得る。
 - `Context<Z, Directive>` = `Scenes` を平坦化して作る Discriminated Union。判別子は `scene`、コース情報は `course`。`Flatten` / `PreFlatten` が `"course.scene"` のキーに展開して重複シーン名を区別する。`alternatives` が `Empty` のときはキーごと落ちる。
 - `InteractResult` = `success` / `failure` の判別付きユニオン。所要時間、経路、最終シーン（失敗時は失敗シーン）を持つ。
 - `UsecaseImple` は `Object.freeze` されるため、現在コンテキストはインスタンス外の `WeakMap`（`currentContextStore`）に保持する。
@@ -82,6 +88,14 @@ DomainRequirements（利用側が宣言）
 | `authorize` | 任意 | アクターの実行可否。未実装なら認可を課さない（`Scenario#authorize` が `true` を返す）。`false` を返した場合のみ `ActorNotAuthorizedToInteractIn` で reject する（→ D-12） |
 | `complete` | 任意 | 正常・異常いずれの終了時にも呼ばれる後処理 |
 
+`Robustive` のインスタンスが持つ、ドメイン名以外のプロパティ:
+
+| プロパティ | 役割 |
+|---|---|
+| `keys` | ドメイン名の一覧 |
+| `typeGuards` | ドメイン/ユースケースごとの型ガード（→ R-7） |
+| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無ければ `undefined`（→ D-18） |
+
 ## 4. 決定記録
 
 **ここがこのファイルで最も価値のある節。** 採用した案だけでなく、却下した案とその理由を残す。
@@ -93,6 +107,7 @@ DomainRequirements（利用側が宣言）
 - 却下した案: ビルド時のコード生成（利用側にジェネレータ実行を強いる）、プレーンなメソッド + 文字列引数（補完も網羅性検査も効かない）。
 - 代償: 型注釈とクラス実装が二重管理になる。両方を対で直すこと（CLAUDE.md に明記済み）。
 - 覆す条件: TypeScript が Proxy のキー型を実装から推論できるようになったとき。
+- 追記（2026-09-25）: D-17 でシーン名が実行時に列挙できるようになったため、「実行時にプロパティを列挙・生成できない」という前提は崩れた。Proxy を plain object に置き換える案は TASK-TREE T-12 として積んである。着手するまでは Proxy 構造を維持する。
 
 ### D-2: コースを basics / alternatives / goals の3つに固定する
 
@@ -165,6 +180,7 @@ DomainRequirements（利用側が宣言）
 - 決定: `interactedBy` の再帰は `lastScene.course === "goals" || lastScene.directive` で止まる。
 - 理由: 通常の終了はゴール到達。`directive` は利用側が定義する中断シグナル（確認ダイアログ待ちなど、シナリオの外に制御を返したい場合）のための脱出口。
 - 注意: `directive` は truthy 判定なので、`0` や空文字を directive 値に使うと中断されない。
+- 当初の動機（2026-12-15、利用者の記憶から追記）: バックエンドでシナリオを実行している途中で、フロントエンドへレスポンスを返すために作った。シナリオの途中のシーン（ゴールではない）で `withDirective(次のシーン, ResponseDirective.responseWith({ statusCode }))` を返すと再帰が止まり、入口（HTTP ハンドラ）が `lastSceneContext.directive` を読んでレスポンスを組み立てる。つまり directive は「中断」であると同時に「止めたあと呼び出し側が何をすべきかの指示」を運ぶ。利用側では `SwiftEnum` で `responseWith` / `hasResponded` / `interrupted` のようなケースを定義して使っている。`SwiftEnum` のケースはオブジェクトなので常に truthy で、上の注意には当たらない。
 
 ### D-10: テストは Vitest で書く（ランタイムと型の両方）
 
@@ -233,7 +249,63 @@ DomainRequirements（利用側が宣言）
   - `--verify-tag` を付けて、タグが存在しない場合は失敗させる。
   - `gh` は `ubuntu-latest` に同梱されているので追加インストールは不要。`GH_TOKEN` に `github.token` を渡すだけでよい。
 - 適用範囲: 次にタグを push するときから。`v1.2.0` は既にタグを push した後なので遡って作られず、Release は手動で作る。
-- 関連: リリースノートの中身は将来 `CHANGELOG.md`（→ TASK-TREE T-9）と重複しうる。どちらを正とするかは T-9 で決める。
+- 関連: リリースノートの中身は将来 `CHANGELOG.md`（→ TASK-TREE T-9）と重複しうる。どちらを正とするかは T-9 で決める。→ `CHANGELOG.md` を正とした（D-19）。
+
+### D-17: シーン定義は値で書き、型は typeof で導く
+
+- 日付: 2026-09-25
+- 決定: `Scenes` は `const` オブジェクトとして書く。associated values を持つシーンは `withValues<T>()`、持たないシーンは `empty` で表し、`satisfies Scenes` で形を縛って `type XScenes = typeof XScenes` で型を導く。`Scenario` のサブクラスは `static readonly scenes = XScenes` を必須で持ち、`DomainRequirements` の型がこれを要求する。Proxy 系ファクトリはアクセスされたシーン名を `scenes[course]` のキーと照合し、無ければ `UnknownScene` を throw する。
+- 経緯: 「`ScenarioFactory` の中で scene が正当か検証できるか」という問いから。型は実行時に消えるので、`type XScenes = {...}` のままでは照合する相手が実行時に存在しない。
+- 理由: 値から型を導けば、定義は1箇所のまま実行時にキー一覧を持てる。ペイロードの型は `withValues<T>()` の型引数が運ぶので、型としての表現力は従来と変わらない。
+- 却下した案:
+  - 型定義はそのまま、手書きの値を `SceneKeysOf<Z>` で検査する — 型と値の二重記述になる。漏れはコンパイラが検出するが、書く手間は残る。
+  - typia 等のトランスフォーマで `keyof` を配列に展開する — 利用側の tsc / vite にプラグインの組み込みを強いる。ライブラリの公開 API として採れない。
+  - Compiler API によるコード生成 — 生成物の管理と、型を直したのに生成を忘れる事故への対策が要る。
+  - `static scenes` を任意にして、無ければ検証しない — 後方互換は保てるが、検証の有無がユースケースごとにまちまちになり、実行時の性質が定義の書き方に依存してしまう。
+- 不正アクセス時の挙動: throw を選んだ。`undefined` を返す案（通常のプロパティ欠落と同じ振る舞い）は、呼び出し時の `TypeError: ... is not a function` になり、誤字が原因だと分かりにくい。
+- 代償と注意:
+  - **破壊的変更**。既存の `type XScenes = {...}` と、`static scenes` を持たない `Scenario` サブクラスは型エラーになる。次のリリースは 2.0.0（major）。
+  - 実行時の値は常に `{}` なので、検証できるのはシーン名の集合だけ。associated values の形は従来どおり型検査のみ（→ 1.3）。
+  - Proxy は文字列キーを全てシーン名として解釈するため、`then` や `toJSON` へのアクセスも throw する。`this.basics` や `U.domain.usecase.basics` を `await` したり `JSON.stringify` したりしないこと。この歪みは Proxy を plain object に置き換えれば消える（→ T-12）。
+- 検証: `test/scenes.test.ts` で、正当なシーン名は通ること・不正なシーン名は `ScenarioFactory` / `ContextFactory` / `SceneFactory` のいずれでも `UnknownScene` で throw すること。`test/scenes.test-d.ts` で、`typeof` が従来の型定義と同じ形になること・`static scenes` の無いクラスと `Scenario<Z>` と食い違う `static scenes` を `Robustive` が拒否すること。
+- 検討した懸念（2026-11-07）: 値にするとシーン名がバンドルに残り、外部から遷移の全体像が読めるのではないか。結論は「変更前から残っていた」。`case "scene"` の文字列、`this.basics.scene` のプロパティ名、実行中の `Context` の `scene` はいずれも型ではなく実行時の値で、minifier も既定ではプロパティ名を短縮しない。増えた露出は未参照のシーン名と、一覧が1箇所にまとまることだけ。守るべきはシーン名ではなく、認可やトークン検証などの判断がサーバ側で行われていること。名前を隠す方向（短いコードへの置き換え、プロパティ名の mangle）は採らない。
+- 関連: D-1 の前提（実行時にキーを列挙できない）が崩れたため、Proxy の置き換えを T-12 として積んだ。
+
+### D-18: 文字列の名前から Usecase を作る `usecaseFrom`
+
+- 日付: 2026-12-16
+- 決定: `Robustive` のインスタンスに `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?)` を足す。引数の名前4つは `string`、`associatedValues` は `unknown`。4つの名前がすべて宣言にあれば `Usecase` を返し、1つでも無ければ `undefined` を返す。返った `Usecase` は `R.domain.usecase.course.scene(values, id)` で作ったものと同じで、`set` / `interactedBy` / `progress` がそのまま使える。
+- 経緯: バックエンドの HTTP ハンドラは、道の文字列と本文から `Usecase` を作る。`R` は Proxy なので型からは引けず、利用側（prototype-boilerplate、Inspector、robustive-java-poc の TS 写し）は `R[domain] as unknown as Record<…>` のキャストを3段重ねて `factory[route.scene](associatedValues, id)` と書いていた。また Proxy は `Object.prototype` の名前を照合しない（→ T-12）ので、利用側が `!(scene in Object.prototype)` を自前で足していた。robustive-java からの指示書（`robustive-java/docs/handoff/to-robustive-ts-entry.md`）を受けて検討した。
+- 照合のしかた: domain と usecase は `requirements` を、scene は `static scenes` の `scenes[course]` を、いずれも `Object.prototype.hasOwnProperty` で引く。Proxy を通さないので、`constructor` や `toString` などの名前も宣言に無ければ `undefined` になる。course は `basics` / `alternatives` / `goals` のどれかでなければ `undefined`。
+- 見つからないときに throw しない理由: 外から来た文字列を引く関数なので、見つからないのは異常ではなく通常の分岐（HTTP なら 404）。`R.domain.usecase.course.scene` の側は、コードの書き間違いなので throw のまま（→ D-17）。
+- `associatedValues` の扱い: `null` でないオブジェクトなら、自身の列挙可能なプロパティを最初のコンテキストへ写す（渡されたオブジェクトは書き換えない）。それ以外（`undefined`、文字列、数など）は、値なしとして扱う。`scene` と `course` は、写したあとにライブラリが上書きする。**中身は検査しない**（→ 1.3）。
+- 利用側が受け持つこと（ライブラリはやらない）:
+  - **`directive` などの項目を本文から捨てる**。最初のコンテキストに truthy な `directive` があると、`interactedBy` は1歩も進まずに成功で終わる（→ D-7）。外から来た本文をそのまま渡してはいけない。
+  - 「外から始めてよいシーンか」の判断。ライブラリが見るのは、名前が宣言にあるかだけ。`goals` のシーンも、宣言にあれば作る。
+  - associated values の形の検査。最初のコンテキストの型は `Context` だが、実際の中身は渡されたままなので、利用側の `delegate.next` が最初の1歩で確かめる。
+- 返り値の型: ドメインとユースケースを型で絞れないので、`Usecase<R, NOCARE, NOCARE>` とする。`set` に渡す委譲や `InteractResult` の型は緩くなる。絞りたいときは `usecase.domain` / `usecase.name` を見て、利用側でキャストする。
+- 却下した案:
+  - 委譲に「入口」のメソッド（`entry` / `startFrom`）を足し、ライブラリが最初の1歩でそれを呼ぶ（指示書の案。Java 版はこの形）— 検査と実行が1つのメソッドに混ざり、委譲の役目が増える。利用側は今も `delegate.next` の最初の1歩で同じことをしていて、困っていない。
+  - 委譲に検査だけのメソッド（`canStartFrom`）を足し、生の値を `raw` の下に包んだ別の形のコンテキストで始める — `directive` の偽装と利用側の旗（`entryPending`）は消えるが、`next` が受け取るコンテキストの型が2種類になる。得るものに対して変更が大きい。
+  - `find`（シナリオを引く）と `entry`（Usecase を作る）の2段に分ける — 利用側が欲しいのは `Usecase` だけで、間のシナリオを触る用が無い。
+  - 1.x にも入れる（1.3.0）— 照合の相手である `static scenes` が 1.x には無い（→ D-17）。2.0.0 だけに入れる。
+- 代償と注意:
+  - `keys` / `typeGuards` / `usecaseFrom` はドメイン名に使えない（2026-12-16 に追加）。Proxy はドメイン名を先に見るので、これらの名前のドメインを宣言すると、同名のプロパティが隠れて `R.usecaseFrom` が関数でなくなる。外から差し替えられる経路ではない（ドメイン名はソースコードで決まる）が、最初の呼び出しまで気付けないので、`new Robustive(...)` の時点で `ReservedDomainName` を throw する。型の上でも `ConsistentRequirements` が `never` に潰して拒否する。`keys` / `typeGuards` を今まで断っていなかったので挙動の変更だが、2.0.0 に含める。
+  - Java 版（robustive-java）とは形が違う。Java 版は委譲の入口を実行する形で、こちらは作るだけ。
+- 検証: `test/usecaseFrom.test.ts` で、正しい名前なら作れて最後まで実行できること・domain / usecase / course / scene のどれが違っても `undefined` になること・`Object.prototype` の名前が `undefined` になること・`associatedValues` がオブジェクトでないときに値なしで作れること・渡したオブジェクトを書き換えないこと。`test/usecaseFrom.test-d.ts` で、引数と返り値の型。予約された名前のドメインは `test/robustive.test.ts`（throw）と `test/scenes.test-d.ts`（型エラー）で見る。
+
+### D-19: 変更の記録は CHANGELOG.md に書く
+
+- 日付: 2026-12-16
+- 決定: リポジトリのルートに `CHANGELOG.md` を置き、Keep a Changelog の書式（版ごとに Added / Changed / Removed / Fixed）で書く。英語で書く（README と同じ）。バージョンを上げるコミットで、その版の節を足す。
+- 書く範囲: 2.0.0 と 1.2.0。1.2.0 は npm への初回公開で、単一パッケージ化・npm 移行・`authorize` の挙動変更（→ D-12）を含むので、git log と決定記録から起こした。1.1.x 以前（GitHub Packages 時代）は書かない。裏取りに時間がかかるわりに、読む人がいない。
+- GitHub Release のノートとの関係: 変更の説明は `CHANGELOG.md` が正。Release のノートは `--generate-notes` の自動生成（コミットの一覧）のままにする（→ D-16）。
+- npm パッケージへの同梱: 当初は「同梱しない」と決めたが、**Yarn は `files` の指定にかかわらず、ルートの `CHANGELOG.md` を必ずパッケージに入れる**（README、LICENSE と同じ扱い。`yarn pack --dry-run` で確認）。外すにはファイルをルート以外へ移すしかなく、ルートに置く慣習を崩すほどの理由が無いので、同梱されるままにする。`package.json` の `files` は `dist` と `types` のまま。README からもリポジトリの `CHANGELOG.md` へ案内する。
+- 却下した案:
+  - 独自の簡易形式（箇条書きだけ）— 破壊的変更と追加が混ざり、移行のときに読みにくい。
+  - Release のノートを `CHANGELOG.md` の該当節から作る — `publish.yml` の変更が要り、実地で確かめられるのはタグを push したときだけ。公開の経路に未検証の手を入れる代償に見合わない。
+  - `docs/CHANGELOG.md` に置いて同梱を避ける — GitHub も npm も、ルートの `CHANGELOG.md` を探す。数 KB を省くために見つけにくくする理由が無い。
+- 運用: `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` に節を足す」を書いた。節の日付はタグを打つ日にする。
 
 ## 5. 未決事項
 

@@ -12,6 +12,8 @@ Robustive framework is a framework for (1) expressing the use-case scenario show
 $ yarn add @robustive/robustive-ts
 ```
 
+Changes between versions, including how to migrate from 1.x, are listed in [CHANGELOG.md](https://github.com/Robustive/robustive-ts/blob/master/CHANGELOG.md).
+
 ## How to use
 
 To use the Robustive framework, define the scenarios shown in the robustness diagram as enumerated types for each scene. A scene is a situation with the content of the behavior and the context in which it takes place.
@@ -24,36 +26,13 @@ Every scene belongs to one of three courses: `basics`, `alternatives` and `goals
 
 ### Describe Usecases as codes
 
-Define contents of behaviors like below.
+Define scenes as a value, and derive the type from it. `withValues<T>()` carries the type of the associated values of a scene, and `empty` marks a scene (or a whole course) without them. Both are `{}` at runtime: only the keys survive, and that is what lets robustive-ts validate scene names at runtime.
 
 ```typescript
-const SignIn = {
-    /* Basic Courses */
-    basics: {
-        userStartsSignInProcess: "userStartsSignInProcess"
-        , serviceValidatesInputs: "serviceValidatesInputs"
-        , serviceTriesSigningIn: "serviceTriesSigningIn"
-    }
-
-    /* Alternative Courses */
-    // alternatives: { /* nothing on this usecase. */ }
-
-    /* Boundaries */
-    , goals: {
-        servicePresentsHomeView: "servicePresentsHomeView"
-        , servicePresentsValidationError: "servicePresentsValidationError"
-        , servicePresentsSignInError: "servicePresentsSignInError"
-    }
-} as const;
-```
-
-Define contexts of behaviors like below.
-
-```typescript
-import type { Empty } from "@robustive/robustive-ts";
+import { empty, Scenes, withValues } from "@robustive/robustive-ts";
 
 /**
- *  This must extend Scenes.
+ *  This must satisfy Scenes.
  *
  *  ```
  *  type ContextualValues = Record<string, object>;
@@ -64,24 +43,31 @@ import type { Empty } from "@robustive/robustive-ts";
  *  };
  *  ```
  *
- *  A course with no scenes is declared as `Empty`.
+ *  A course with no scenes is declared as `empty`.
  **/
-type SignInScenes = {
+const SignInScenes = {
+    /* Basic Courses */
     basics: {
-        [SignIn.basics.userStartsSignInProcess]: { id: string | null; password: string | null };
-        [SignIn.basics.serviceValidatesInputs]: { id: string | null; password: string | null };
-        [SignIn.basics.serviceTriesSigningIn]: { id: string; password: string };
-    };
-    alternatives: Empty;
-    goals: {
-        [SignIn.goals.servicePresentsHomeView]: { user: UserProperties };
-        [SignIn.goals.servicePresentsValidationError]: { reason: string };
-        [SignIn.goals.servicePresentsSignInError]: { error: Error };
-    };
-};
+        userStartsSignInProcess: withValues<{ id: string | null; password: string | null }>()
+        , serviceValidatesInputs: withValues<{ id: string | null; password: string | null }>()
+        , serviceTriesSigningIn: withValues<{ id: string; password: string }>()
+    }
+
+    /* Alternative Courses */
+    , alternatives: empty
+
+    /* Boundaries */
+    , goals: {
+        servicePresentsHomeView: withValues<{ user: UserProperties }>()
+        , servicePresentsValidationError: withValues<{ reason: string }>()
+        , servicePresentsSignInError: withValues<{ error: Error }>()
+    }
+} satisfies Scenes;
+
+type SignInScenes = typeof SignInScenes;
 ```
 
-Extend the `Scenario` class for each usecase and give it a delegate. The delegate's `next` decides which scene comes after the current one.
+Extend the `Scenario` class for each usecase, expose the scenes as `static readonly scenes`, and give it a delegate. The delegate's `next` decides which scene comes after the current one. The factories read `static scenes` to validate scene names: accessing a scene that is not declared throws `UnknownScene`.
 
 If the scene behavior is a process performed by the system, define it as a private method of the scenario class. If the scene has an Entity Object, use that as arguments.
 
@@ -91,18 +77,20 @@ The return value should be a Promise that returns the Context of the next scene.
 import { Context, Scenario } from "@robustive/robustive-ts";
 
 class SignInScenario extends Scenario<SignInScenes> {
+    static readonly scenes = SignInScenes;
+
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
         this.delegate = {
             next: (to) => {
                 switch (to.scene) {
-                case SignIn.basics.userStartsSignInProcess:
+                case "userStartsSignInProcess":
                     return this.just(this.basics.serviceValidatesInputs({ id: to.id, password: to.password }));
 
-                case SignIn.basics.serviceValidatesInputs:
+                case "serviceValidatesInputs":
                     return this.validate(to.id, to.password);
 
-                case SignIn.basics.serviceTriesSigningIn:
+                case "serviceTriesSigningIn":
                     return this.signIn(to.id, to.password);
 
                 default:
@@ -152,7 +140,7 @@ import { Robustive } from "@robustive/robustive-ts";
  *
  *  ```
  *  type UsecaseScenarios<D extends string> = {
- *      [U in string]: new (domain: D, usecase: U, id: string) => Scenario<any, any>
+ *      [U in string]: (new (domain: D, usecase: U, id: string) => Scenario<any, any>) & { readonly scenes: Scenes }
  *  };
  *  type DomainRequirements = { [D in string]: UsecaseScenarios<D> };
  *  ```
@@ -189,17 +177,17 @@ const signIn = (usecase: Usecase<Requirements, "authentication", "signIn">, acto
             const context = result.lastSceneContext;
 
             switch (context.scene) {
-            case SignIn.goals.servicePresentsHomeView:
+            case "servicePresentsHomeView":
                 // TODO: show home view.
                 console.log(context.user.id);
                 break;
 
-            case SignIn.goals.servicePresentsValidationError:
+            case "servicePresentsValidationError":
                 // TODO: show errors.
                 console.log(context.reason);
                 break;
 
-            case SignIn.goals.servicePresentsSignInError:
+            case "servicePresentsSignInError":
                 // TODO: show errors.
                 console.log(context.error.message);
                 break;
@@ -225,7 +213,7 @@ class Nobody extends AbstractActor<UserProperties> {
 
 const usecase = U.authentication
     .signIn
-    .basics[SignIn.basics.userStartsSignInProcess]({
+    .basics.userStartsSignInProcess({
         id: state.email
         , password: state.password
     });
@@ -247,12 +235,14 @@ A scenario may declare a directive type as its second type parameter. When `with
 type SuspendDirective = "suspend" | null;
 
 class SuspendableScenario extends Scenario<SignInScenes, SuspendDirective> {
+    static readonly scenes = SignInScenes;
+
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
         this.delegate = {
             next: (to) => {
                 switch (to.scene) {
-                case SignIn.basics.userStartsSignInProcess:
+                case "userStartsSignInProcess":
                     return this.withDirective(
                         this.basics.serviceValidatesInputs({ id: to.id, password: to.password })
                         , "suspend"
@@ -293,6 +283,28 @@ if (U.typeGuards.authentication.signIn(scenario)) {
 ```
 
 The generated `keys` let you refer to names without repeating string literals: `U.keys.authentication`, `U.authentication.keys.signIn` and `U.authentication.signIn.keys.basics.userStartsSignInProcess`.
+
+### Create a Usecase from names known only at runtime
+
+A backend handler receives the domain, usecase, course and scene as strings, and the associated values as an unchecked body. `usecaseFrom` creates the same `Usecase` as `U.domain.usecase.course.scene(values, id)` from them. It returns `undefined`, instead of throwing, unless all four names are declared.
+
+```typescript
+declare const path: string;   // "authentication/signIn/basics/userStartsSignInProcess"
+declare const body: unknown;
+
+const [domain, usecase, course, scene] = path.split("/");
+const found = U.usecaseFrom(domain, usecase, course, scene, body);
+if (found === undefined) {
+    throw new Error("404");
+}
+const outcome = await found.interactedBy(new Nobody());
+```
+
+`usecaseFrom` only checks the names. The rest is up to you:
+
+- **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
+- Decide whether the scene may be started from outside. Any declared scene is accepted, including those in `goals`.
+- Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 
 ### SwiftEnum
 

@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-09-20
+最終更新: 2026-12-16
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし — マイルストーン 1 は完了。次にバージョンを上げるときは T-9（CHANGELOG）から着手する
+T-14 — v2.0.0 のリリース。PR のマージとタグの push（公開）は利用者が行う。その後に T-14.6 で公開を確かめる
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -81,12 +81,43 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-10.1 `publish.yml` に `gh release create` を追加し、`permissions` を `contents: write` に上げた
   - [x] T-10.2 `v1.2.0` の Release を手動作成（利用者が Web UI で実施、2026-09-22）。タグ push 済みのため自動化は遡らなかった。API で Latest が `v1.2.0` になったことを確認済み
   - [ ] T-10.3 次にタグを push したとき、Release が自動で作られるかを実地で確認する（未検証。CI 上でしか動かないため）
-- [ ] **T-9** `CHANGELOG.md` を作る — **次にバージョンを上げるときに実施する**（2026-09-22 に依頼）
-  - [ ] T-9.1 書式を決める。Keep a Changelog 準拠にするか、独自の簡易形式にするか。決めたら SPEC 4 に決定記録を足す
-  - [ ] T-9.2 1.2.0 までを遡って書くかを決める。マイルストーン 1 の変更は大きく（単一パッケージ化、npm 移行、`authorize` の挙動変更）、内容は git log と `docs/SPEC.md` の決定記録から起こせる
-  - [ ] T-9.3 `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` も更新する」をリリース手順として追加する。ここを書かないと次回また忘れる
-  - [ ] T-9.5 Release ノート（`--generate-notes` の自動生成）と CHANGELOG のどちらを正とするか決める → SPEC D-16
-  - [ ] T-9.4 公開パッケージに同梱するかを決める（`package.json` の `files` は現在 `dist` と `types` のみ。README と LICENSE は npm が自動で入れるが、CHANGELOG は入らない）
+- [x] **T-9** `CHANGELOG.md` を作る → SPEC D-19
+  - [x] T-9.1 書式は Keep a Changelog（2026-12-16 に決定）→ SPEC D-19
+  - [x] T-9.2 2.0.0 と 1.2.0 を書いた。1.1.x 以前は書かない
+  - [x] T-9.3 `CLAUDE.md` に「バージョンを上げるときは `CHANGELOG.md` に節を足す」を追加
+  - [x] T-9.5 変更の説明は `CHANGELOG.md` が正。Release ノートは自動生成のまま → SPEC D-16, D-19
+  - [x] T-9.4 「同梱しない」と決めたが、Yarn はルートの `CHANGELOG.md` を必ず同梱する（`files` では外せない）と判明。ルートに置いたまま、同梱を受け入れた。README からもリポジトリの `CHANGELOG.md` へ案内 → SPEC D-19
+- [~] **T-11** シーン定義を `const` オブジェクトで書き、型は `typeof` で導く形へ切り替える → SPEC D-17, R-1, R-11
+  - [x] T-11.1 方針を決定（2026-09-25）: `static scenes` は必須（破壊的変更、次は 2.0.0）、Proxy は維持して検証だけ足す（置き換えは T-12）、不正なシーン名は throw、ヘルパー名は `empty` / `withValues<T>()` → SPEC D-17
+  - [x] T-11.2 SPEC を改訂: 1.3 / R-1 / R-11 / 3.2 / D-1 追記 / D-17
+  - [x] T-11.3 `src/usecase.ts`: `empty` / `withValues` / `UnknownScene` を追加。`DomainRequirements` のコンストラクタ型に `static scenes` を要求し、`Robustive` の引数型 `ConsistentRequirements` で `Scenario<Z>` との一致を検査。`ScenarioFactory` / `SceneFactoryAdapter` / `ContextFactory` / `SceneFactory` の4つの Proxy にシーン名の照合を追加。`Scenario` は `new.target.scenes` が無ければ生成時に throw
+  - [x] T-11.4 `src/index.ts` の export を更新（`empty` / `withValues` / `UnknownScene` / `ConsistentRequirements`）
+  - [x] T-11.5 `test/fixtures.ts` を新形式へ。`test/scenes.test.ts`（12件）と `test/scenes.test-d.ts`（7件）を追加。`alternatives` は `empty` でも `{}` でも通ることを型テストで確認
+  - [x] T-11.6 README と `test/readme.test-d.ts` を新形式へ。`SignIn` 定数（文字列の enum 代わり）は廃止し、`case` は文字列リテラルに
+  - [x] T-11.7 `yarn lint` / `yarn test`（7ファイル・63件）/ `yarn build` を通した。`types/usecase.d.ts` に `empty` / `withValues` / `UnknownScene` と `scenes` 要求が現れることを確認
+  - [~] T-11.8 `feature/scenes-as-values` をレビューして master へマージする。PR を作成済み（2026-12-16）。マージは利用者が行う
+- [~] **T-13** 文字列の名前から `Usecase` を作る `Robustive#usecaseFrom` を足す → SPEC D-18, R-12
+  - [x] T-13.1 方針を決定（2026-12-16）: 2.0.0 だけに入れる、型は分けない、ライブラリは作るだけ（委譲には何も足さない）、見つからなければ `undefined`、名前は `usecaseFrom` → SPEC D-18
+  - [x] T-13.2 SPEC を改訂: R-12 / 3.3 / D-18
+  - [x] T-13.3 `src/usecase.ts` に実装（`UsecaseFrom` 型、`createUsecase` に生成を寄せて `ScenarioFactory` と共用）。`test/usecaseFrom.test.ts`（25件）と `test/usecaseFrom.test-d.ts`（4件）を追加
+  - [x] T-13.4 README に使い方と、利用側が受け持つこと（`directive` を捨てる、など）を書き、`test/readme.test-d.ts` に写した
+  - [x] T-13.5 `yarn lint` / `yarn test`（9ファイル・92件）/ `yarn build` を通した
+  - [x] T-13.6 robustive-java への返事と、利用側の置き換え手順を `docs/handoff/usecase-from.md` に書いた。利用側のリポジトリは直していない
+  - [x] T-13.8 `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを拒否する（2026-12-16 に追加）。実行時は `ReservedDomainName` を throw、型は `ConsistentRequirements` で拒否。`yarn lint` / `yarn test`（9ファイル・97件）/ `yarn build` を通した → SPEC D-18, R-13
+  - [~] T-13.7 T-11.8 と合わせてレビューし、master へマージする（同じ PR）
+- [~] **T-14** v2.0.0 をリリースする → SPEC D-6, D-16, D-19
+  - [x] T-14.1 `package.json` の version を 2.0.0 にし、`CHANGELOG.md` に 2.0.0 の節を書いた（2026-12-16、利用者の指示）
+  - [x] T-14.2 `yarn lint` / `yarn test` / `yarn build` / `yarn pack --dry-run` を通した
+  - [x] T-14.3 `feature/scenes-as-values` を push し、master への PR を作った
+  - [ ] T-14.4 PR をマージする（利用者）
+  - [ ] T-14.5 master に `v2.0.0` タグを打って push する（利用者。npm への公開が走り、取り消せない）。タグを打つ日が 2026-12-16 でなければ、先に `CHANGELOG.md` の日付を直す
+  - [ ] T-14.6 公開を確かめる: Actions の成功、`npm view @robustive/robustive-ts version` が 2.0.0、GitHub Release が自動で作られたか（→ T-10.3 の実地確認を兼ねる）
+- [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
+  - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
+  - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
+  - あわせて塞ぐ抜け（2026-12-14 に判明）: 今の Proxy は `prop in target` を先に見るので、`toString` / `constructor` / `hasOwnProperty` など `Object.prototype` にある名前はシーン名として照合されず、throw せずに継承した関数が返る。型の上では到達しないが、道の文字列などを動的に `U[d][u][course][scene]` へ通すと `UnknownScene` にならない。plain object 化するときは `Object.create(null)` で組むか、`Object.hasOwn` で引く形にして、宣言したシーン名だけが見えるようにする。それまでは、信頼できない入力は Proxy に通さず `static scenes` を `Object.hasOwn` で直接照らすこと（README に書くかは着手時に決める）
+  - 関連: robustive-java-poc の `docs/handoff/ts-backend-fixes.md` 項目1（コース違いの道）の案3は T-11 で満たした。利用側の入口での照合は `prototype-boilerplate` の作業
+  - 着手条件: T-11 のリリース後。API の見た目は変えないので patch / minor で出せる見込みだが、着手時に SPEC へ決定記録を足す
 
 
 ## 完了済み

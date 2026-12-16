@@ -8,44 +8,41 @@ import { describe, expectTypeOf, it } from "vitest";
 import {
     AbstractActor
     , Context
+    , empty
     , Empty
     , InteractResultType
     , Robustive
     , Scenario
+    , Scenes
     , SwiftEnum
     , SwiftEnumCases
     , Usecase
+    , withValues
 } from "../src/index.js";
 
 // ---- 1. Describe scenes ----
-const SignIn = {
-    basics: {
-        userStartsSignInProcess: "userStartsSignInProcess"
-        , serviceValidatesInputs: "serviceValidatesInputs"
-        , serviceTriesSigningIn: "serviceTriesSigningIn"
-    }
-    , goals: {
-        servicePresentsHomeView: "servicePresentsHomeView"
-        , servicePresentsValidationError: "servicePresentsValidationError"
-        , servicePresentsSignInError: "servicePresentsSignInError"
-    }
-} as const;
-
 type UserProperties = { id: string };
 
-type SignInScenes = {
+const SignInScenes = {
+    /* Basic Courses */
     basics: {
-        [SignIn.basics.userStartsSignInProcess]: { id: string | null; password: string | null };
-        [SignIn.basics.serviceValidatesInputs]: { id: string | null; password: string | null };
-        [SignIn.basics.serviceTriesSigningIn]: { id: string; password: string };
-    };
-    alternatives: Empty;
-    goals: {
-        [SignIn.goals.servicePresentsHomeView]: { user: UserProperties };
-        [SignIn.goals.servicePresentsValidationError]: { reason: string };
-        [SignIn.goals.servicePresentsSignInError]: { error: Error };
-    };
-};
+        userStartsSignInProcess: withValues<{ id: string | null; password: string | null }>()
+        , serviceValidatesInputs: withValues<{ id: string | null; password: string | null }>()
+        , serviceTriesSigningIn: withValues<{ id: string; password: string }>()
+    }
+
+    /* Alternative Courses */
+    , alternatives: empty
+
+    /* Boundaries */
+    , goals: {
+        servicePresentsHomeView: withValues<{ user: UserProperties }>()
+        , servicePresentsValidationError: withValues<{ reason: string }>()
+        , servicePresentsSignInError: withValues<{ error: Error }>()
+    }
+} satisfies Scenes;
+
+type SignInScenes = typeof SignInScenes;
 
 // ---- 2. Define a scenario ----
 declare const User: {
@@ -54,18 +51,20 @@ declare const User: {
 };
 
 class SignInScenario extends Scenario<SignInScenes> {
+    static readonly scenes = SignInScenes;
+
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
         this.delegate = {
             next: (to) => {
                 switch (to.scene) {
-                case SignIn.basics.userStartsSignInProcess:
+                case "userStartsSignInProcess":
                     return this.just(this.basics.serviceValidatesInputs({ id: to.id, password: to.password }));
 
-                case SignIn.basics.serviceValidatesInputs:
+                case "serviceValidatesInputs":
                     return this.validate(to.id, to.password);
 
-                case SignIn.basics.serviceTriesSigningIn:
+                case "serviceTriesSigningIn":
                     return this.signIn(to.id, to.password);
 
                 default:
@@ -121,15 +120,15 @@ const signIn = (usecase: Usecase<Requirements, "authentication", "signIn">, acto
             const context = result.lastSceneContext;
 
             switch (context.scene) {
-            case SignIn.goals.servicePresentsHomeView:
+            case "servicePresentsHomeView":
                 console.log(context.user.id);
                 break;
 
-            case SignIn.goals.servicePresentsValidationError:
+            case "servicePresentsValidationError":
                 console.log(context.reason);
                 break;
 
-            case SignIn.goals.servicePresentsSignInError:
+            case "servicePresentsSignInError":
                 console.log(context.error.message);
                 break;
             }
@@ -162,12 +161,14 @@ console.log(r.case, r.describe());
 type SuspendDirective = "suspend" | null;
 
 class SuspendableScenario extends Scenario<SignInScenes, SuspendDirective> {
+    static readonly scenes = SignInScenes;
+
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
         this.delegate = {
             next: (to) => {
                 switch (to.scene) {
-                case SignIn.basics.userStartsSignInProcess:
+                case "userStartsSignInProcess":
                     return this.withDirective(
                         this.basics.serviceValidatesInputs({ id: to.id, password: to.password })
                         , "suspend"
@@ -193,12 +194,12 @@ const runInTransaction = (uc: Usecase<Requirements, "authentication", "signIn">,
         return r;
     });
 
-// ---- 10. ブラケット記法でのシーン指定（README の "Start performing a Usecase"） ----
+// ---- 10. state からのシーン指定（README の "Start performing a Usecase"） ----
 declare const state: { email: string; password: string };
 
-const usecaseByBracket = U.authentication
+const usecaseFromState = U.authentication
     .signIn
-    .basics[SignIn.basics.userStartsSignInProcess]({
+    .basics.userStartsSignInProcess({
         id: state.email
         , password: state.password
     });
@@ -207,14 +208,26 @@ const usecaseByBracket = U.authentication
 const PlainValidationResult = new SwiftEnum<ValidationResult>();
 const plain = PlainValidationResult.invalid({ reason: "empty id" });
 
+// ---- 12. 文字列の名前から作る（README の "Create a Usecase from names known only at runtime"） ----
+declare const path: string;
+declare const body: unknown;
+
+const [domainName, usecaseName, courseName, sceneName] = path.split("/");
+const found = U.usecaseFrom(domainName, usecaseName, courseName, sceneName, body);
+if (found === undefined) {
+    throw new Error("404");
+}
+const outcome = await found.interactedBy(new Nobody());
+
 describe("README の例", () => {
     it("現行 API のままコンパイルできる", () => {
         // このファイル全体が型検査を通ること自体が検証にあたる。
         expectTypeOf(usecase).toExtend<Usecase<Requirements, "authentication", "signIn">>();
         expectTypeOf(ValidationResult.invalid({ reason: "x" }).describe()).toEqualTypeOf<string>();
-        expectTypeOf(usecaseByBracket).toExtend<Usecase<Requirements, "authentication", "signIn">>();
+        expectTypeOf(usecaseFromState).toExtend<Usecase<Requirements, "authentication", "signIn">>();
         expectTypeOf(plain.case).toEqualTypeOf<"invalid">();
         expectTypeOf(plain.reason).toEqualTypeOf<string>();
         expectTypeOf(PlainValidationResult.keys.invalid).toEqualTypeOf<"invalid">();
+        expectTypeOf(outcome).toHaveProperty("performedScenario");
     });
 });

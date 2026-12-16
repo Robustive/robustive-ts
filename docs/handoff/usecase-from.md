@@ -1,0 +1,51 @@
+# `usecaseFrom` の引き継ぎ — robustive-java への返事と、利用側の置き換え手順
+
+作成: 2026-12-16。根拠は `docs/SPEC.md` D-18。対象は 2.0.0（ブランチ `feature/scenes-as-values`、未リリース）。
+
+## 1. robustive-java への返事
+
+`robustive-java/docs/handoff/to-robustive-ts-entry.md` を受けて検討し、**指示書の案より小さい形**で入れた。Java 版とは形が食い違う。
+
+| | 指示書の案（Java 版） | robustive-ts 2.0.0 |
+|---|---|---|
+| 入れるもの | `find`（シナリオを引く）と `entry`（始める）、委譲の入口のメソッド | `Robustive#usecaseFrom` の1つだけ |
+| ライブラリの役目 | 名前の照合と、委譲の入口の実行 | 名前の照合と、`Usecase` を作ること |
+| 委譲 | 入口のメソッドを足す | 何も足さない |
+| 見つからないとき | — | `undefined` を返す（throw しない） |
+| 入れる版 | 1.x と 2.0.0 | 2.0.0 だけ（照合の相手の `static scenes` が 1.x に無い） |
+
+小さくした理由: 利用側は今も `delegate.next` の最初の1歩で「外から始めてよいシーンか」と「本文の中身」を確かめていて、そこは困っていない。困っていたのは、文字列から `Usecase` を作るところ（Proxy へのキャスト3段と、`Object.prototype` の名前の抜け）だけだった。却下した案は SPEC D-18 に書いた。
+
+Java 版をこちらに合わせるか、食い違ったままにするかは、robustive-java の側で決めること。
+
+## 2. 利用側（prototype-boilerplate、Inspector）の置き換え手順
+
+前提: 2.0.0 への移行（シーン定義を値で書き、`static readonly scenes` を持たせる → SPEC D-17）が済んでいること。
+
+### 2.1 `Usecase` を作るところ
+
+```ts
+// 前
+const selector = (R[domain] as unknown as Record<string, Record<string, unknown>>)[route.usecase]
+const factory = selector[route.course] as Record<string, (values: Record<string, unknown>, id: string) => …>
+const usecase = factory[route.scene](associatedValues, id)
+
+// 後
+const usecase = R.usecaseFrom(route.domain, route.usecase, route.course, route.scene, associatedValues, id)
+if (usecase === undefined) return notFound()   // 404
+```
+
+### 2.2 消せるもの
+
+- `usecaseGuard` の `!(scene in Object.prototype)`。`usecaseFrom` は `hasOwnProperty` で引くので、`constructor` などは `undefined` になる。
+- domain と usecase を choreography の表と突き合わせる処理のうち、「名前が宣言にあるか」を見るためだけのもの。choreography が無いユースケースを断る用があるなら、残す。
+
+### 2.3 残すもの（ライブラリはやらない）
+
+- **`DROPPED_KEYS` で本文から `directive` などを捨てる処理**。`usecaseFrom` は本文をそのまま最初のコンテキストへ写す。truthy な `directive` が残ると、`interactedBy` は1歩も進まずに成功で終わり、ハンドラが偽の `directive` を読むことになる。
+- `BackendScenarioDelegate.next` の最初の1歩（`entryPending`、`endpoints` に名前があるか、`goals` を断る）。
+- endpoint の関数の中の、本文の検査。
+
+### 2.4 型
+
+返り値は `Usecase<R, NOCARE, NOCARE>`。`set` に渡す委譲や結果の型は緩い。今のハンドラが手で書いている `{ set(delegate: unknown): void; interactedBy(actor: unknown): Promise<UsecaseOutcome> }` のキャストは要らなくなる。
