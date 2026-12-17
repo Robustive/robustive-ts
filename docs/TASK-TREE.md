@@ -138,6 +138,11 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-17.8 PR #8 を作り、利用者がマージ（2026-12-16）。利用者の指示で、master（`2bd1e7b`）に `v1.4.0` タグを打って push
   - [x] T-17.9 公開を確認: publish ワークフローは全ステップ成功。npm の `versions` は 1.2.0 / 1.3.0 / 1.4.0、`latest` は 1.4.0。GitHub Release `v1.4.0` が自動で作られ Latest になった
   - [x] T-17.10 robustive-java のセッションへ、返事（`docs/handoff/scenario-delegate-wrapper.md`）の場所と要点を知らせた（2026-12-16、利用者の指示）
+- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**検討中。SPEC は未記入、実装しない**
+  - [x] T-18.1 2 つの提案を読み、Inspector の 5 問に回答（2026-12-18）
+  - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/handoff/entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
+  - [ ] T-18.3 Inspector と robustive-harness-ts の回答を待つ（利用者が訊く）
+  - [ ] T-18.4 未決事項（同文書の 2.2、3.5）を決め、SPEC に書いてから実装する
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
