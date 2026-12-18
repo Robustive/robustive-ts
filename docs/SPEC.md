@@ -393,7 +393,7 @@ DomainRequirements（利用側が宣言）
   - actor を type guard の関数や class で指す — kind の文字列なら、テーブルの key、図、ログがそのまま使える。
   - `authorizations` を任意にする — 書き忘れると開く。
 - **破壊的変更**（1.5.0。minor だが、D-20 と同じく利用者が限られているため）: すべての actor に `kind` が要る。すべての Scenario に `static authorizations` が要る。`isAuthorizedTo` を実装・呼び出しているコードは、宣言へ移す。usecase を始める scene は、frontend が trigger するものも含めて、始める kind の配列に書く。`usecaseFrom` で、flow の途中の scene や goals を作っていたコードは、通らなくなる。「`authorize` を書かなければ誰でも実行できる」（D-12）は成り立たなくなる。
-- Java 版との違い: robustive-java は、kind をライブラリの `Actor` に持たせず、生成コードの `authorize` がテーブルを引く形を検討している。entry でない scene は、作る時点ではなく、実行時に delegate の `entry` が拒否する。
+- Java 版との違い（robustive-java の決定、2026-12-19。Java の SPEC D-21〜D-25。実装はまだ）: Java のライブラリは `kind` を知らない。生成コードが `register` に関数 `Authorizer#canAuthorize(actor, course, sceneName)` を渡し（必須）、ライブラリが実行の最初に 1 回、それと delegate の `authorize` の AND を取る（delegate が宣言の拒否を覆せないのは、こちらと同じ）。開始のルール（開始の scene は必ず列挙）は、生成コードの関数の中に入る。`Actor#isAuthorizedTo` は、Java も消す。知らない名前は、作る時点の `undefined` ではなく、実行時の `Failure(NoSuchScene)`（権限の無い相手にも同じ答え）。
 - 検証: `test/authorizations.test.ts` と `test/authorizations.test-d.ts`。
 
 ### D-23: delegate の `authorize` に course と scene を渡す
@@ -419,7 +419,7 @@ DomainRequirements（利用側が宣言）
 - 結果の印: `InteractResult` の type は増やさず、`success` に optional な `unauthorized: true` を足す。type を増やすと、`switch (result.type)` を exhaustive に書いている利用側が壊れる。
 - 行き先の static なテーブルは置かない: 図のツール（robustive-harness-ts）は、定義の `@next` と、プロダクトの behavior のテーブルから行き先を読む。プロダクトの hook は、scene を key にしたテーブルを名前で引くだけにすること（hook の中で scene を見分けると、ツールが読めない）。
 - `ScenarioDelegateWrapper` にも足す（D-21 のルール）。手書きの wrapper が落としても、従来の reject になるだけ。
-- Java 版との違い: robustive-java は、外から来た値では、delegate の `entry` が validation するまで scene を作れない。entry から始めて拒否されたとき、通った scene の並びは `[goal]` だけになる見込み（始めようとした名前は別に持つ）。hook が無いとき、Java は failure の結果を返して `complete` を呼ぶ。
+- Java 版との違い（robustive-java の決定、2026-12-19。実装はまだ）: hook の引数の順（`actor, course, sceneName, scenario`）、結果の印 `unauthorized`、通った scene の並び `[始めようとした scene, goal]` は、こちらと同じ。Java は、delegate の `entry`（値を validation して scene を作る）を、権限の検査より先に呼ぶ。そのため、値が壊れているときは、Java は権限を見ずに `entry` の失敗を返す（こちらは値を見ずに `[X, goal]`）。権限の無い相手のためにも `entry` が走る。hook が無いとき、Java は `Failure(NotAuthorized)` を返して `complete` を呼ぶ（こちらは reject で、呼ばない）。
 - 検証: `test/unauthorized.test.ts`。
 
 ## 5. 未決事項
