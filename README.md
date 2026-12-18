@@ -275,6 +275,7 @@ Keep in mind:
 - Write `authorizations` as an object literal with `satisfies Authorizations<...>`. The scene names and the kinds are then type-checked, and tools can read the table from the source.
 - The values of the scene the actor tried to start are not given to `unauthorized`: they have not been validated. They are still in `performedScenario`.
 - The kinds that may start at an entry can be derived for typing its handler: `AuthorizedKinds<typeof AttachFileScenario.authorizations, "alternatives", "agentWritesWorklog">` is `"agent" | "pmo"`. A scene that is not an entry of that course does not compile.
+- To read the tables of several scenarios in one loop (in a test, or a tool), type them as `Authorizations<Scenes>`: the table of any scenario is assignable to it, with kinds and scene names as plain strings.
 - If you wrap a delegate by hand and call `authorize` yourself, pass all five arguments. In your own `authorize`, return `false` when `course` or `scene` is `undefined`.
 
 ### Stop before a goal: directives

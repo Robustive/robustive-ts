@@ -13,6 +13,14 @@ describe("Authorizations の型", () => {
         expectTypeOf(attachAuthorizations.pmo.alternatives).toEqualTypeOf<("agentWritesLog" | "pmoReads")[]>();
     });
 
+    it("どの Scenario の宣言も、Authorizations<Scenes> に cast なしで代入できる（まとめて読むための広い型）", () => {
+        const tables: Authorizations<Scenes>[] = [AttachScenario.authorizations, { user: { basics: ["a"] }, nobody: {} }];
+        const lists = (table: Authorizations<Scenes>, kind: string, scene: string): boolean => table[kind]?.basics?.includes(scene) ?? false;
+
+        expectTypeOf(tables).toEqualTypeOf<Authorizations<Scenes>[]>();
+        expectTypeOf(lists).returns.toBeBoolean();
+    });
+
     it("key だけで entry の無い kind を書ける", () => {
         const table = { service: {} } satisfies Authorizations<AttachScenes, Kind>;
 
