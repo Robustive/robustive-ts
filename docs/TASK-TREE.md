@@ -150,6 +150,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-18.9 README（"Authorize actors" の節ほか）、`CHANGELOG.md` の 1.5.0 の節、`package.json` を 1.5.0
   - [x] T-18.10 `yarn lint` / `yarn test`（14 ファイル・210 件、型エラーなし）/ `yarn build` を通した
   - [x] T-18.10a robustive-harness-ts の 1 回目の結果（2026-12-18）: `authorizations` を足すだけで型は通り、ツールの生成コードに直す所は出なかった。指摘を受けて、`authorizations` の有無の型検査を `new Robustive(...)` の引数だけにした（`DomainRequirements` の制約から外した。宣言が 1 つ無いと 258 件のエラーに波及していた）→ SPEC D-22
+  - [x] T-18.10b Inspector の結果（2026-12-18）: 44 usecase を全部移して型検査は通り、テスト 3,122 件のうち 5 件が期待値の変更を要した（どれもライブラリの誤りではなく、動きの順の違い）。指摘を受けて直した: 宣言の無い Scenario をまとめて報告（`ScenariosWithoutAuthorizations`）／`AuthorizedKinds` の `S` を entry の名前に絞る／README と CHANGELOG に、型の付いた factory にも entry の検査が当たること、`usecaseFrom` の `undefined` が「entry でない」と「名前が無い」を区別しないことを追記 → SPEC D-22
   - [ ] T-18.11 Inspector と robustive-harness-ts に、ローカル（ブランチ `feature/authorizations`）で試してもらう（利用者の方針、2026-12-18）。**結果が出るまで、push・PR・タグはしない**
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17

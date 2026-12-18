@@ -35,19 +35,19 @@ This release contains breaking changes although it is a minor version, for the s
   }
   ```
 
-  The compiler reports a class without it on the line that calls `new Robustive(requirements)`, as `Property 'authorizations' is missing in type 'typeof XxxScenario'`, one class at a time. To find them all at once, search for `static readonly scenes`.
+  The compiler reports classes without it on the line that calls `new Robustive(requirements)`, as missing properties named `"static authorizations is missing in <domain>.<usecase>"`: the first few, and how many more. `ScenariosWithoutAuthorizations<Requirements>` is the full list. If you type-check incrementally (`tsc -b`, `vue-tsc -b`), force a full check after upgrading: a cached result may report no errors.
 
-  Before a usecase runs, an actor whose kind is not a key is refused. When the usecase starts at an entry, the kind must list that scene. A scene that is not an entry, and a scene reached in the middle of a flow, are only subject to the first check. **A usecase without a delegate `authorize` used to be open to anyone; now every kind that may perform it has to be a key.** To keep a usecase open, list every kind.
+  Before a usecase runs, an actor whose kind is not a key is refused. When the usecase starts at an entry, the kind must list that scene, however the usecase was created (`usecaseFrom` or `U.domain.usecase.course.scene(values)`). A scene that is not an entry, and a scene reached in the middle of a flow, are only subject to the first check. **A usecase without a delegate `authorize` used to be open to anyone; now every kind that may perform it has to be a key.** To keep a usecase open, list every kind.
 
 - **Breaking:** `IActor#isAuthorizedTo` is removed. Move the table it consulted into `static authorizations` (a kind may perform a usecase when it is a key). `canAccessPage` stays.
-- **Breaking:** `usecaseFrom` only creates a usecase at an entry. It returns `undefined` for a declared scene that no kind lists, and for every scene in `goals`. Declare the scene as an entry, or create the usecase with `U.domain.usecase.course.scene(values)`.
+- **Breaking:** `usecaseFrom` only creates a usecase at an entry. It returns `undefined` for a declared scene that no kind lists, and for every scene in `goals`. Declare the scene as an entry, or create the usecase with `U.domain.usecase.course.scene(values)`. A handler that answered 401 or 403 for such a scene now sees `undefined` before the actor is looked at, the same as for an unknown name; check `actor.kind` against the `authorizations` yourself first if you need to keep those answers apart.
 - **Breaking:** `authorize` of a delegate, of `Scenario` and of `ScenarioDelegateWrapper` takes two more arguments: the course and the scene about to be performed. A delegate that implements `authorize` with three parameters still compiles and works. Code that *calls* `authorize` with three arguments no longer compiles: pass all five. `authorize` of a delegate is now an additional check: it cannot overrule a refusal by `static authorizations`.
 
 ### Added
 
 - `unauthorized`, an optional method of a delegate, decides where a refused run ends. It receives the actor and the names of the course and the scene the actor tried to start, and returns a context in `goals`, or `undefined`. With a goal, `interactedBy` resolves a `success` whose `performedScenario` is the scene the actor tried to start followed by the goal, marked `unauthorized: true`, and `complete` is called; `progress` resolves the goal. Without the method, or with `undefined`, the run rejects with `ActorNotAuthorizedToInteractIn` as before. Anything else (a scene outside `goals`, a rejection, a throw) rejects too, with the reason as `cause`.
 - `ScenarioDelegateWrapper` forwards `unauthorized`.
-- The `Authorizations` type, and `AuthorizedKinds`, which derives the kinds that may start at a scene from the type of an `authorizations` table.
+- The `Authorizations` type; `AuthorizedKinds`, which derives the kinds that may start at an entry from the type of an `authorizations` table; and `ScenariosWithoutAuthorizations`, which lists the scenarios of the requirements that lack the declaration.
 - `ActorNotAuthorizedToInteractIn` accepts `ErrorOptions` (`cause`).
 
 ## [1.4.0] - 2026-12-16

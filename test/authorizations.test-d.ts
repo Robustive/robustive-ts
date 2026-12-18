@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { AbstractActor, Authorizations, AuthorizedKinds, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, Scenario, ScenarioDelegateWrapper, Scenes, Usecase, withValues } from "../src/index.js";
+import { AbstractActor, Authorizations, AuthorizedKinds, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, ScenariosWithoutAuthorizations, Scenario, ScenarioDelegateWrapper, Scenes, Usecase, withValues } from "../src/index.js";
 import { Actor, attachAuthorizations, AttachDirective, AttachRequirements, attachRequirements, AttachScenario, AttachScenes, Kind } from "./authorizationFixtures.js";
 
 /**
@@ -54,8 +54,18 @@ describe("AuthorizedKinds: entry を始められる kind を、宣言の型か�
         expectTypeOf<AuthorizedKinds<Table, "alternatives", "pmoReads">>().toEqualTypeOf<"pmo">();
     });
 
-    it("entry でない scene は never", () => {
-        expectTypeOf<AuthorizedKinds<Table, "basics", "userAttaches">>().toEqualTypeOf<never>();
+    it("entry でない scene、宣言に無い名前、course 違いは、never にならず型エラーになる", () => {
+        // 名前を変えたとき、黙って「だれも通さない型」になるのを防ぐ（Inspector の指摘、2026-12-18）
+        // @ts-expect-error userAttaches は entry ではない
+        type NotEntry = AuthorizedKinds<Table, "basics", "userAttaches">;
+        // @ts-expect-error typo は宣言に無い
+        type Typo = AuthorizedKinds<Table, "basics", "typo">;
+        // @ts-expect-error agentWritesLog は alternatives の entry
+        type WrongCourse = AuthorizedKinds<Table, "basics", "agentWritesLog">;
+        // @ts-expect-error goals は entry にならない
+        type Goals = AuthorizedKinds<Table, "goals", "stored">;
+
+        expectTypeOf<[NotEntry, Typo, WrongCourse, Goals]>().toBeArray();
     });
 
     it("entry の handler が受け取る actor の型に使える", () => {
@@ -86,6 +96,17 @@ describe("Robustive は static authorizations を要求する", () => {
 
         // @ts-expect-error typo は scenes に無い
         new Robustive<typeof typo>(typo);
+    });
+
+    it("宣言の無い Scenario を、\"domain.usecase\" の union で全部挙げられる", () => {
+        class Bare extends Scenario<AttachScenes> {
+            static readonly scenes = AttachScenes;
+        }
+        void Bare;
+        type Mixed = { attachment: { attach: typeof AttachScenario; bare1: typeof Bare }; other: { bare2: typeof Bare } };
+
+        expectTypeOf<ScenariosWithoutAuthorizations<Mixed>>().toEqualTypeOf<"attachment.bare1" | "other.bare2">();
+        expectTypeOf<ScenariosWithoutAuthorizations<AttachRequirements>>().toEqualTypeOf<never>();
     });
 
     it("エラーは new Robustive の引数にだけ出る。Robustive<R> や Usecase<R, …> を使う箇所には波及しない", () => {

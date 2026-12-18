@@ -55,8 +55,15 @@ export type Authorizations<Z extends Scenes, Kind extends string = string> = {
     readonly [K in Kind]?: { readonly [C in EntryCourses]?: EntryScenes<Z, C> };
 };
 
-/** The kinds that may start at the scene `S` of the course `C`, derived from the type of an `authorizations` table. */
-export type AuthorizedKinds<T, C extends EntryCourses, S extends string> = {
+type EntriesOf<T, C extends EntryCourses> = {
+    [K in keyof T]: T[K] extends { readonly [P in C]: readonly (infer N)[] } ? N : never
+}[keyof T];
+
+/**
+ * The kinds that may start at the entry `S` of the course `C`, derived from the type of an `authorizations` table.
+ * `S` must be an entry of that course: a scene no kind lists does not compile, rather than silently giving `never`.
+ */
+export type AuthorizedKinds<T, C extends EntryCourses, S extends EntriesOf<T, C>> = {
     [K in keyof T]: T[K] extends { readonly [P in C]: readonly (infer N)[] } ? (S extends N ? K : never) : never
 }[keyof T];
 
@@ -853,7 +860,7 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             }
         });
     }
-} as new <R extends DomainRequirements>(requirements: R & ConsistentRequirements<R>) => Robustive<R>;
+} as new <R extends DomainRequirements>(requirements: R & DeclaredAuthorizations<R> & ConsistentRequirements<R>) => Robustive<R>;
 
 /**
  * Rejects a Scenario whose `static scenes` disagrees with the `Z` of `Scenario<Z>` (see docs/SPEC.md D-17),
@@ -868,6 +875,21 @@ export type ConsistentRequirements<R extends DomainRequirements> = {
             ? R[D][U] extends { readonly authorizations: Authorizations<InferScenes<R, D, U>> } ? R[D][U] : { readonly authorizations: Authorizations<InferScenes<R, D, U>> }
             : never
     }
+};
+
+/** The scenarios of the requirements that lack `static authorizations`, as "domain.usecase". */
+export type ScenariosWithoutAuthorizations<R extends DomainRequirements> = {
+    [D in StringKeyof<R>]: {
+        [U in StringKeyof<R[D]>]: R[D][U] extends { readonly authorizations: object } ? never : `${ D }.${ U }`
+    }[StringKeyof<R[D]>]
+}[StringKeyof<R>];
+
+/**
+ * Asks for an impossible property when a scenario lacks `static authorizations`,
+ * so that the compiler error lists all of them at once instead of the first one only (see docs/SPEC.md D-22).
+ */
+type DeclaredAuthorizations<R extends DomainRequirements> = {
+    readonly [K in ScenariosWithoutAuthorizations<R> as `static authorizations is missing in ${ K }`]: never
 };
 
 export type AllUsecases<R extends DomainRequirements, D extends keyof R> = {

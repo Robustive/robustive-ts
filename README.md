@@ -164,7 +164,7 @@ type Requirements = typeof requirements;
 const U = new Robustive<Requirements>(requirements);
 ```
 
-`new Robustive(requirements)` is where the compiler checks every scenario: a class without `static authorizations`, or one whose table names a scene missing from `static scenes`, is reported on this line, one class at a time.
+`new Robustive(requirements)` is where the compiler checks every scenario. Classes without `static authorizations` are reported on this line, as missing properties named `"static authorizations is missing in <domain>.<usecase>"` (the first few, and how many more; `ScenariosWithoutAuthorizations<Requirements>` is the full list). A table that names a scene missing from `static scenes` is reported here too, unless `satisfies Authorizations<...>` has already caught it at the class.
 
 ### Perform a Usecase
 
@@ -250,7 +250,7 @@ static readonly authorizations = {
 Before a usecase runs, robustive-ts checks the actor against it:
 
 - An actor whose `kind` is not a key is refused.
-- When the usecase starts at an entry, the kind of the actor must list that scene. A scene that is not an entry (for example one the frontend starts with, or one started inside the server) and a scene reached in the middle of a flow are not subject to this second check.
+- When the usecase starts at an entry, the kind of the actor must list that scene. This applies however the usecase was created: by `usecaseFrom`, and by `U.domain.usecase.course.scene(values)` as well, so code inside the server cannot start an entry as a kind that does not list it. A scene that is not an entry (for example one the frontend starts with, or one started inside the server) and a scene reached in the middle of a flow are not subject to this second check.
 - `authorize` of the delegate, if any, must pass as well. It cannot overrule a refusal by the declaration.
 
 `interactedBy` checks once, before the first scene. `progress` checks on every step.
@@ -273,6 +273,7 @@ Keep in mind:
 - robustive-ts trusts `actor.kind`. Create actors only in your own code, never from a request body.
 - Write `authorizations` as an object literal with `satisfies Authorizations<...>`. The scene names and the kinds are then type-checked, and tools can read the table from the source.
 - The values of the scene the actor tried to start are not given to `unauthorized`: they have not been validated. They are still in `performedScenario`.
+- The kinds that may start at an entry can be derived for typing its handler: `AuthorizedKinds<typeof AttachFileScenario.authorizations, "alternatives", "agentWritesWorklog">` is `"agent" | "pmo"`. A scene that is not an entry of that course does not compile.
 - If you wrap a delegate by hand and call `authorize` yourself, pass all five arguments. In your own `authorize`, return `false` when `course` or `scene` is `undefined`.
 
 ### Stop before a goal: directives
@@ -362,6 +363,7 @@ The function is called only after all four names have been checked, the scene ha
 
 `usecaseFrom` only checks the names and that the scene is an entry. The rest is up to you:
 
+- `undefined` means either that a name is not declared or that the scene is not an entry, and the actor has not been looked at yet. So a request for a scene that is not an entry gets the same answer as one for an unknown name (typically 404), whoever sends it, where a handler that used to authorize first answered 401 or 403. To tell the cases apart, check `actor.kind` against `XxxScenario.authorizations` yourself before calling `usecaseFrom`.
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
 - Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 
