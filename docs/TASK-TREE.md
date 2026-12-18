@@ -157,6 +157,9 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - prototype-boilerplate: 試し方を伝えた（2026-12-18）。結果は未着
   - [x] T-18.11a 開始のルールを変えた（Inspector の提案、利用者が決定、2026-12-18）: 開始の scene は、その kind が必ず列挙していること。どの kind も列挙していない scene は誰も始められない。`nobody: {}` と key なしは同じ動き。`usecaseFrom` は列挙された scene を作る（frontend が trigger する scene も含む。API が受ける scene の絞り込みはプロダクトの責務）→ SPEC D-22
   - [ ] T-18.11b 変えた形を、Inspector、robustive-harness-ts、prototype-boilerplate に試してもらう（宣言に、frontend が trigger する scene と server の中から始める scene の書き足しが要る）
+    - [x] robustive-harness-ts（`614cbe8`、2026-12-18）: 小さな usecase で、知らせたとおりに動いた。ツールの側で困る点は無い
+    - [x] prototype-boilerplate（`614cbe8`、2026-12-18）: 18 usecase を全部移して、型検査・lint・build が通り、テストは 1,027 件通過・1 件失敗（権限と関係ない）。赤かった 8 本は通った。指摘を受けて、README と CHANGELOG に、backend の `unauthorized` でも scene の絞り込みが要ること、frontend でも拒否されることを書いた。型と accessor の要望 2 つは、利用者の判断待ち
+    - [ ] Inspector: 44 個の宣言の書き足しと、`Nobody` だけ goal にする形
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める

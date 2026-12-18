@@ -271,6 +271,7 @@ Then `interactedBy` resolves a `success` whose `performedScenario` is the scene 
 Keep in mind:
 
 - robustive-ts trusts `actor.kind`. Create actors only in your own code, never from a request body.
+- The check runs wherever the usecase runs, on the frontend too. If an actor who is not signed in should be able to start a scene on the frontend, list that scene for its kind. If the run should end at a goal instead (a sign-in view), leave it unlisted and give the frontend delegate `unauthorized`: the run then ends there, without a request to the backend.
 - Write `authorizations` as an object literal with `satisfies Authorizations<...>`. The scene names and the kinds are then type-checked, and tools can read the table from the source.
 - The values of the scene the actor tried to start are not given to `unauthorized`: they have not been validated. They are still in `performedScenario`.
 - The kinds that may start at an entry can be derived for typing its handler: `AuthorizedKinds<typeof AttachFileScenario.authorizations, "alternatives", "agentWritesWorklog">` is `"agent" | "pmo"`. A scene that is not an entry of that course does not compile.
@@ -364,7 +365,7 @@ The function is called only after all four names have been checked, the scene ha
 `usecaseFrom` only checks the names and that the scene is an entry. The rest is up to you:
 
 - `undefined` means either that a name is not declared or that the scene is not an entry (no kind lists it), and the actor has not been looked at yet. So a request for a scene in `goals`, or for one that only appears in the middle of a flow, gets the same answer as one for an unknown name (typically 404), whoever sends it.
-- **Entries include the scenes your frontend starts at.** `usecaseFrom` creates those too. Which scenes your API accepts is yours to decide: keep a table of them and look the scene up before running the usecase.
+- **Entries include the scenes your frontend starts at.** `usecaseFrom` creates those too. Which scenes your API accepts is yours to decide: keep a table of them and look the scene up before running the usecase. Do the same in `unauthorized` on the backend: it is called with the name of whatever scene the request tried to start, so return a goal only for a scene your API accepts, and `undefined` otherwise. A request that names a frontend scene then gets a plain rejection, not the goal meant for the frontend.
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
 - Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 
