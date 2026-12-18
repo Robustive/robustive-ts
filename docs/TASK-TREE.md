@@ -140,7 +140,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-17.10 robustive-java のセッションへ、返事（`docs/handoff/scenario-delegate-wrapper.md`）の場所と要点を知らせた（2026-12-16、利用者の指示）
 - [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**検討中。SPEC は未記入、実装しない**
   - [x] T-18.1 2 つの提案を読み、Inspector の 5 問に回答（2026-12-18）
-  - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/handoff/entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
+  - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/proposal/v1_5_0_entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
   - [ ] T-18.3 Inspector と robustive-harness-ts の回答を待つ（利用者が訊く）
   - [ ] T-18.4 未決事項（同文書の 2.2、3.5）を決め、SPEC に書いてから実装する
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17

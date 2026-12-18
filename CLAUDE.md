@@ -14,6 +14,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `docs/TASK-TREE.md` — 現在地。階層タスクとステータス。
 - `CLAUDE.md`（このファイル）— ルールのみ。
 
+このほか、まだ決まっていない変更の案は `docs/proposal/v<版>_<題>.md`（例: `v1_5_0_entry-actors-in-authorize.md`）に置く。案は決定ではない。決まった内容を `docs/SPEC.md` に書いてから実装する。ほかのリポジトリとのやり取りの記録は `docs/handoff/`。
+
 守ること:
 
 1. 実装に着手する前に `docs/SPEC.md` の該当節を読む。
