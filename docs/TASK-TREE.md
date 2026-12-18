@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）を待っている。push・PR・タグ（T-18.12）は、利用者の指示で行う。
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も 3 者とも済んだ。push・PR・タグ（T-18.12）は、利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -156,10 +156,11 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - robustive-harness-ts: 17 usecase のプロダクトの写しで型検査まで、小さな usecase 1 つで実行まで（`interactedBy` だけ）。`usecaseFrom` と `unauthorized` hook は README と CHANGELOG のとおりに動き、ツールの check と図も通った。流していないのは、`progress`、delegate の `authorize` との AND、`ScenarioDelegateWrapper`（こちらのテストが持つ）
     - prototype-boilerplate: 試し方を伝えた（2026-12-18）。結果は未着
   - [x] T-18.11a 開始のルールを変えた（Inspector の提案、利用者が決定、2026-12-18）: 開始の scene は、その kind が必ず列挙していること。どの kind も列挙していない scene は誰も始められない。`nobody: {}` と key なしは同じ動き。`usecaseFrom` は列挙された scene を作る（frontend が trigger する scene も含む。API が受ける scene の絞り込みはプロダクトの責務）→ SPEC D-22
-  - [ ] T-18.11b 変えた形を、Inspector、robustive-harness-ts、prototype-boilerplate に試してもらう（宣言に、frontend が trigger する scene と server の中から始める scene の書き足しが要る）
+  - [x] T-18.11b 変えた形を、Inspector、robustive-harness-ts、prototype-boilerplate に試してもらう（宣言に、frontend が trigger する scene と server の中から始める scene の書き足しが要る）
     - [x] robustive-harness-ts（`614cbe8`、2026-12-18）: 小さな usecase で、知らせたとおりに動いた。ツールの側で困る点は無い
     - [x] prototype-boilerplate（`614cbe8`、2026-12-18）: 18 usecase を全部移して、型検査・lint・build が通り、テストは 1,027 件通過・1 件失敗（権限と関係ない）。赤かった 8 本は通った。指摘を受けて、README と CHANGELOG に、backend の `unauthorized` でも scene の絞り込みが要ること、frontend でも拒否されることを書いた。型と accessor の要望 2 つは、利用者の判断待ち
-    - [ ] Inspector: 44 個の宣言の書き足しと、`Nobody` だけ goal にする形
+    - [x] Inspector（`614cbe8`、2026-12-18）: 37 usecase の 175 scene を書き足し、`Nobody` だけ goal・ほかは reject の形が動いた。型検査はエラー 0、テストは 3,126 件中 3,120 件が通過（残り 6 件は Inspector の側の決め待ち）。指摘を受けて、README と SPEC に、API が受ける scene の絞り込みは `usecaseFrom` の前に行うことを書いた。確かめていないのは、ブラウザと起動したサーバーでの動き、`progress`
+    - 要望が残っている: 開始の scene の名前を取り出す型の export（prototype-boilerplate。Inspector も同じ用途の型を自前で書いた）。利用者の判断待ち
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
