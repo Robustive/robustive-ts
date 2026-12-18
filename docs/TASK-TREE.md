@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も 3 者とも済んだ。push・PR・タグ（T-18.12）は、利用者の指示で行う。
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も、そのあと入れた型の変更（T-18.11c）の確認（T-18.11d）も、3 者とも済んだ。push・PR・タグ（T-18.12）は、利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -162,7 +162,10 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - [x] Inspector（`614cbe8`、2026-12-18）: 37 usecase の 175 scene を書き足し、`Nobody` だけ goal・ほかは reject の形が動いた。型検査はエラー 0、テストは 3,126 件中 3,120 件が通過（残り 6 件は Inspector の側の決め待ち）。指摘を受けて、README と SPEC に、API が受ける scene の絞り込みは `usecaseFrom` の前に行うことを書いた。確かめていないのは、ブラウザと起動したサーバーでの動き、`progress`
     - 要望が残っている: 開始の scene の名前を取り出す型の export（prototype-boilerplate。Inspector も同じ用途の型を自前で書いた）。利用者の判断待ち
   - [x] T-18.11c `EntriesOf` を export し、`ContextFactory` の返り値をその scene の `Context` に絞った（Inspector と prototype-boilerplate の要望、利用者が決定、2026-12-19）→ SPEC D-22、D-25
-  - [ ] T-18.11d `ContextFactory` の型の変更で、利用側（Inspector、prototype-boilerplate、robustive-harness-ts）の型検査が通るかを見てもらう
+  - [x] T-18.11d `ContextFactory` の型の変更で、利用側の型検査が通るかを見てもらった（tarball `5b6b530`、2026-12-19）。3 者とも、コードを直さずに型エラー 0
+    - Inspector: `vue-tsc -b --force` エラー 0、テスト 3,125 件が全部通過。`EntriesOf` で手元の型を消し、1 つの usecase で自前の factory を外せた
+    - prototype-boilerplate: `tsc -b --force` エラー 0、テストは 1,035 件通過・1 件失敗（前からの、権限と関係ない 1 本）
+    - robustive-harness-ts: ツールの作るコードに新しい型エラー 0。分岐の書き方（`if`、三項演算子）も通った
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
