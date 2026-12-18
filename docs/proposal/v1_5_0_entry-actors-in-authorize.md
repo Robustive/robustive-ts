@@ -4,7 +4,7 @@
 
 - 書いた所: robustive-ts（master `f506702`、公開済みの 1.4.0 のコードを読んで書いた）
 - 宛先: Inspector、robustive-harness-ts（prototype-boilerplate にも関係する）
-- 状態: **案。実装していない。SPEC にもまだ書いていない。** 「決まったこと」以外は、Inspector と robustive-harness-ts の回答を受けて、ユーザーが決める
+- 状態: **形は決まった（8 節、2026-12-18）。実装していない。SPEC にもまだ書いていない。** 2〜3 節は回答を受ける前の案で、8 節と食い違う所は 8 節が正
 - 元の文書:
   - prototype-boilerplate `docs/handoff/authorize-reject-outside-scenario.md`（`unauthorized` hook の相談）
   - Inspector `docs/handoff/entry-actors-in-authorize.md`（Step 1 / Step 2 の提案）
@@ -18,7 +18,7 @@
 | Step 2 のテーブルの形 | actor の kind を key にする（3.2） |
 | Step 2 のテーブルの置き場所 | Scenes の中ではなく、Scenario class の `static`（`static scenes` と並べる） |
 
-Step 1 と Step 2 を同じバージョンで出すか、分けるかは、決まっていない。
+回答を受けたあとの決定は 8 節。
 
 ## 1. 今の動き（1.4.0）
 
@@ -310,3 +310,26 @@ Inspector の今のコードを grep と読みで確かめた上での回答。p
 - 注意 5 は、SPEC と README に前提として書く。
 - 2 者の回答が揃った項目: `unauthorized` の行き先の static テーブルは置かない／hook は名前だけ受け取る／goals 以外は reject／結果の印は `success` に optional な field。
 - 残る決め（ユーザー）: `authorizations` を required にするか（Inspector は required を希望。prototype-boilerplate も全 Scenario に書くことになる）／`isAuthorizedTo` を消すか（robustive-harness-ts の `scaffold` の作り直しに関わる）／結果の印の field 名／Step 1 と Step 2 を同じバージョンで出すか。
+
+## 8. 決定（ユーザー、2026-12-18。2 者の回答を受けて）
+
+| 項目 | 決定 |
+|---|---|
+| リリース | **Step 1 と Step 2 を、両方 1.5.0 で出す** |
+| `static authorizations` | **全 Scenario で required**（無い class は、`Robustive` の requirements として型で拒否し、実行時も拒否する） |
+| `IActor#isAuthorizedTo` | **1.5.0 で消す**。`canAccessPage` は残す |
+| 結果の印 | `success` の結果に optional な **`unauthorized: true`** |
+| `authorize` の `course`、`scene` | required（2.1 のとおり） |
+| `unauthorized` hook の引数 | `course` と `scene` の名前だけ（2.2 のとおり） |
+| hook が goals 以外を返した／reject した | `ActorNotAuthorizedToInteractIn` で reject |
+| `unauthorized` の行き先の static テーブル | 置かない（行き先は、定義の `@next` とプロダクトの behavior のテーブル） |
+| entry のチェック（3.3 の (3)） | **開始の scene にだけ当てる**。flow の途中で entry でもある scene に到達しても、拒否しない（7.2 の注意 1） |
+
+決定に伴って、2〜3 節から変わる点:
+
+- 3.5 の「`authorizations` が無い Scenario を `usecaseFrom` で作れるか」は、required になったので問いが消える。
+- `authorizations` を持つ（= すべての）Scenario で、`usecaseFrom` は entry の scene だけを作る。goals の scene は作らない。
+- `isAuthorizedTo` を消すので、4 節の breaking change に「`IActor#isAuthorizedTo` を実装・呼び出しているコード」が加わる。robustive-harness-ts の `scaffold`（プロダクトの権限テーブルへの行の差し込み、Java 用テーブルの生成）は、`static authorizations` を正として作り直すことになる。
+- kind の全一覧（`ActorKind` の union）を、robustive-harness-ts が読める場所に置く必要がある（7.1 の問 4）。置き場所は未定。
+
+実装で確かめること（6 節の未検証の項目）: `Authorizations` 型で scene 名を絞れるか／`IActor<User, Kind>` が既存の型と整合するか／required を `ConsistentRequirements` で検査できるか。型が成り立たなければ、形を見直してユーザーに確認する。
