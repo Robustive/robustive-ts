@@ -2,7 +2,51 @@
 
 All notable changes to `@robustive/robustive-ts` are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with one exception: 1.3.0 contains breaking changes. Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with two exceptions: 1.3.0 and 1.5.0 contain breaking changes. Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
+
+## [1.5.0] - 2026-12-18
+
+This release contains breaking changes although it is a minor version, for the same reason as 1.3.0. It moves authorization from the actor to a declaration on each scenario.
+
+### Changed
+
+- **Breaking:** An actor must have a `kind`. `IActor` and `AbstractActor` take the union of kinds as a second type parameter.
+
+  ```typescript
+  type ActorKind = "nobody" | "authenticatedUser";
+
+  class Nobody extends AbstractActor<UserProperties, ActorKind> {
+      readonly kind = "nobody";
+  }
+  ```
+
+  The library trusts `actor.kind`: create actors only in your own code, never from untrusted input.
+
+- **Breaking:** A `Scenario` subclass must declare `static readonly authorizations`: for each kind of actor, the scenes that kind may start the usecase at from outside (the *entries*). `Robustive` rejects, at the type level, a class without it and a table that names a scene missing from `static scenes`. Constructing a scenario without it throws.
+
+  ```typescript
+  export class AttachFileScenario extends Scenario<AttachFileScenes> {
+      static readonly scenes = AttachFileScenes;
+      static readonly authorizations = {
+          authenticatedUser: { basics: ["serviceStoresAttachment"] }
+          , agent: { alternatives: ["agentWritesWorklog"] }
+          , service: {}      // may perform the usecase, but has no entry
+      } satisfies Authorizations<AttachFileScenes, ActorKind>;
+  }
+  ```
+
+  Before a usecase runs, an actor whose kind is not a key is refused. When the usecase starts at an entry, the kind must list that scene. A scene that is not an entry, and a scene reached in the middle of a flow, are only subject to the first check. **A usecase without a delegate `authorize` used to be open to anyone; now every kind that may perform it has to be a key.** To keep a usecase open, list every kind.
+
+- **Breaking:** `IActor#isAuthorizedTo` is removed. Move the table it consulted into `static authorizations` (a kind may perform a usecase when it is a key). `canAccessPage` stays.
+- **Breaking:** `usecaseFrom` only creates a usecase at an entry. It returns `undefined` for a declared scene that no kind lists, and for every scene in `goals`. Declare the scene as an entry, or create the usecase with `U.domain.usecase.course.scene(values)`.
+- **Breaking:** `authorize` of a delegate, of `Scenario` and of `ScenarioDelegateWrapper` takes two more arguments: the course and the scene about to be performed. A delegate that implements `authorize` with three parameters still compiles and works. Code that *calls* `authorize` with three arguments no longer compiles: pass all five. `authorize` of a delegate is now an additional check: it cannot overrule a refusal by `static authorizations`.
+
+### Added
+
+- `unauthorized`, an optional method of a delegate, decides where a refused run ends. It receives the actor and the names of the course and the scene the actor tried to start, and returns a context in `goals`, or `undefined`. With a goal, `interactedBy` resolves a `success` whose `performedScenario` is the scene the actor tried to start followed by the goal, marked `unauthorized: true`, and `complete` is called; `progress` resolves the goal. Without the method, or with `undefined`, the run rejects with `ActorNotAuthorizedToInteractIn` as before. Anything else (a scene outside `goals`, a rejection, a throw) rejects too, with the reason as `cause`.
+- `ScenarioDelegateWrapper` forwards `unauthorized`.
+- The `Authorizations` type, and `AuthorizedKinds`, which derives the kinds that may start at a scene from the type of an `authorizations` table.
+- `ActorNotAuthorizedToInteractIn` accepts `ErrorOptions` (`cause`).
 
 ## [1.4.0] - 2026-12-16
 
@@ -68,6 +112,7 @@ The first release on the npm registry. Earlier versions were published to GitHub
 
 - The README described classes that no longer existed (`BaseScenario`, `MutableContext`). It now follows the current API, and its examples are type-checked by the test suite.
 
+[1.5.0]: https://github.com/Robustive/robustive-ts/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Robustive/robustive-ts/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Robustive/robustive-ts/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Robustive/robustive-ts/compare/v1.1.5...v1.2.0

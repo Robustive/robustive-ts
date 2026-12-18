@@ -37,24 +37,27 @@ class ClassDelegate implements Delegate {
 }
 
 describe("ScenarioDelegateWrapper: 何も上書きしないとき", () => {
-    it("3つのメソッドとも、引数を同じもののまま中へ渡し、中の結果をそのまま返す", async () => {
+    it("4つのメソッドとも、引数を同じもののまま中へ渡し、中の結果をそのまま返す", async () => {
         const promise = Promise.resolve(goal);
         const result = { type: "success" } as Loose;
         const inner = {
             next: vi.fn<(...args: unknown[]) => typeof promise>(() => promise)
-            , authorize: vi.fn(() => false)
+            , authorize: vi.fn<(...args: unknown[]) => boolean>(() => false)
+            , unauthorized: vi.fn<(...args: unknown[]) => typeof promise>(() => promise)
             , complete: vi.fn<(...args: unknown[]) => void>()
         };
         const wrapper = new ScenarioDelegateWrapper<SignInScenes>(inner);
 
         expect(wrapper.next(first, actor, scenario)).toBe(promise);
-        expect(wrapper.authorize(actor, "authentication", "signIn")).toBe(false);
+        expect(wrapper.authorize(actor, "authentication", "signIn", "basics", "userInputs")).toBe(false);
+        expect(wrapper.unauthorized(actor, "basics", "userInputs", scenario)).toBe(promise);
         wrapper.complete(result);
 
         expect(inner.next).toHaveBeenCalledExactlyOnceWith(first, actor, scenario);
         expect(inner.next.mock.calls[0][0]).toBe(first);
         expect(inner.next.mock.calls[0][2]).toBe(scenario);
-        expect(inner.authorize).toHaveBeenCalledExactlyOnceWith(actor, "authentication", "signIn");
+        expect(inner.authorize).toHaveBeenCalledExactlyOnceWith(actor, "authentication", "signIn", "basics", "userInputs");
+        expect(inner.unauthorized).toHaveBeenCalledExactlyOnceWith(actor, "basics", "userInputs", scenario);
         expect(inner.complete).toHaveBeenCalledExactlyOnceWith(result);
         expect(inner.complete.mock.calls[0][0]).toBe(result);
         await promise;
@@ -97,10 +100,11 @@ describe("ScenarioDelegateWrapper: 何も上書きしないとき", () => {
 describe("ScenarioDelegateWrapper: 中の委譲にメソッドが無いとき", () => {
     const empty: Delegate = {};
 
-    it("authorize は true、next は reject、complete は何もしない", async () => {
+    it("authorize は true、next は reject、unauthorized は undefined、complete は何もしない", async () => {
         const wrapper = new ScenarioDelegateWrapper(empty);
 
-        expect(wrapper.authorize(actor, "authentication", "signIn")).toBe(true);
+        expect(wrapper.authorize(actor, "authentication", "signIn", "basics", "userInputs")).toBe(true);
+        expect(wrapper.unauthorized(actor, "basics", "userInputs", scenario)).toBeUndefined();
         await expect(wrapper.next(first, actor, scenario)).rejects.toBeInstanceOf(Error);
         expect(() => wrapper.complete({ type: "success" } as Loose)).not.toThrow();
     });

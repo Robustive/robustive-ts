@@ -51,7 +51,9 @@ describe("typeof で導く Scenes", () => {
 
 describe("DomainRequirements と static scenes", () => {
     it("static scenes の無い Scenario は DomainRequirements を満たさない", () => {
-        class Bare extends Scenario<SignInScenes> {}
+        class Bare extends Scenario<SignInScenes> {
+            static readonly authorizations = {};
+        }
         const bare = { authentication: { bare: Bare } };
 
         // @ts-expect-error static scenes が無い
@@ -67,6 +69,7 @@ describe("DomainRequirements と static scenes", () => {
 
         class Mismatch extends Scenario<SignInScenes> {
             static readonly scenes = OtherScenes;
+            static readonly authorizations = {};
         }
         const mismatched = { authentication: { mismatch: Mismatch } };
 

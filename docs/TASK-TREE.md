@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-12-16
+最終更新: 2026-12-18
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし。v1.4.0（`ScenarioDelegateWrapper`）を 2026-12-16 に公開した。次の候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 1.3.0 以降への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）を待っている。push・PR・タグは、そのあと利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -138,12 +138,19 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-17.8 PR #8 を作り、利用者がマージ（2026-12-16）。利用者の指示で、master（`2bd1e7b`）に `v1.4.0` タグを打って push
   - [x] T-17.9 公開を確認: publish ワークフローは全ステップ成功。npm の `versions` は 1.2.0 / 1.3.0 / 1.4.0、`latest` は 1.4.0。GitHub Release `v1.4.0` が自動で作られ Latest になった
   - [x] T-17.10 robustive-java のセッションへ、返事（`docs/handoff/scenario-delegate-wrapper.md`）の場所と要点を知らせた（2026-12-16、利用者の指示）
-- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**形は決定済み。SPEC は未記入、未実装**
+- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**実装済み（ブランチ `feature/authorizations`）。未公開。利用側のローカルでの確認待ち**
   - [x] T-18.1 2 つの提案を読み、Inspector の 5 問に回答（2026-12-18）
   - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/proposal/v1_5_0_entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
   - [x] T-18.3 Inspector と robustive-harness-ts の回答を受け取り、proposal の 7 節に記録（2026-12-18）
   - [x] T-18.4 未決事項を決定（利用者、2026-12-18）: Step 1 と Step 2 を両方 1.5.0／`static authorizations` は required／`isAuthorizedTo` は消す／結果の印は `unauthorized: true`。proposal の 8 節
-  - [ ] T-18.5 SPEC に書いてから実装する（利用者の着手の指示を待つ）
+  - [x] T-18.5 robustive-java にも問い合わせ、TS の形を止める問題が無いことを確認（proposal の 9 節）
+  - [x] T-18.6 SPEC に R-15〜R-18、D-22（kind と `static authorizations`）、D-23（`authorize` の引数）、D-24（`unauthorized` hook）を書いた
+  - [x] T-18.7 実装: `src/actor.ts`（`kind` を足し、`isAuthorizedTo` を消した）、`src/usecase.ts`（`Authorizations` / `AuthorizedKinds`、宣言による検査、`authorize` の 5 引数、`unauthorized` hook、`usecaseFrom` の entry 検査、`success` の `unauthorized: true`）
+  - [x] T-18.8 テスト: `test/authorizations.test.ts`、`test/unauthorized.test.ts`、`test/authorizations.test-d.ts` を追加。既存の fixture とテストを `kind` と `static authorizations` に合わせた。実装を 1 か所ずつ壊して（kind を見ない／entry の列挙を見ない／途中の scene にも entry の検査を当てる／`usecaseFrom` が entry 以外も作る／goals 以外の行き先を通す／delegate の `authorize` を見ない／wrapper が `unauthorized` を渡さない）、どれもテストが落ちることを確認
+  - [x] T-18.9 README（"Authorize actors" の節ほか）、`CHANGELOG.md` の 1.5.0 の節、`package.json` を 1.5.0
+  - [x] T-18.10 `yarn lint` / `yarn test`（14 ファイル・210 件、型エラーなし）/ `yarn build` を通した
+  - [ ] T-18.11 Inspector と robustive-harness-ts に、ローカル（ブランチ `feature/authorizations`）で試してもらう（利用者の方針、2026-12-18）。**結果が出るまで、push・PR・タグはしない**
+  - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

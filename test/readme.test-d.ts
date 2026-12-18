@@ -7,6 +7,7 @@
 import { describe, expectTypeOf, it } from "vitest";
 import {
     AbstractActor
+    , Authorizations
     , Context
     , DelegateProvider
     , DomainRequirements
@@ -60,8 +61,13 @@ declare const User: {
     signIn(id: string, password: string): Promise<UserProperties>;
 };
 
+type ActorKind = "nobody" | "authenticatedUser";
+
 class SignInScenario extends Scenario<SignInScenes> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = {
+        nobody: { basics: ["userStartsSignInProcess"] }
+    } satisfies Authorizations<SignInScenes, ActorKind>;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -111,10 +117,8 @@ type Requirements = typeof requirements;
 const U = new Robustive<Requirements>(requirements);
 
 // ---- 4. Define an actor ----
-class Nobody extends AbstractActor<UserProperties> {
-    isAuthorizedTo(): boolean {
-        return true;
-    }
+class Nobody extends AbstractActor<UserProperties, ActorKind> {
+    readonly kind = "nobody";
 }
 
 // ---- 5. Perform a usecase ----
@@ -172,6 +176,7 @@ type SuspendDirective = "suspend" | null;
 
 class SuspendableScenario extends Scenario<SignInScenes, SuspendDirective> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = SignInScenario.authorizations;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);

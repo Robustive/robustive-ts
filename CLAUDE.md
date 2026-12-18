@@ -47,6 +47,7 @@ yarn pack --dry-run            # 公開パッケージに何が入るかの確�
 - ビルドは2段。`tsc` は `emitDeclarationOnly` で `types/` に `.d.ts` のみを吐き、JS は `vite build` が `dist/` に es/umd を吐く。型だけ直したいときも両方走らせる。
 - 公開 API の実体は `new Proxy` で、クラス本体にはプロパティが無い。`Robustive` / `UsecaseSelector` / `ScenarioFactory` / `SceneFactory` / `ContextFactory` / `SwiftEnum` はいずれも `as new <...>() => 型` のキャストで型を与えている。**型注釈が API 契約そのもの**なので、挙動を変えるときは Proxy の `get` とキャスト側の型の両方を必ず対で直す。片方だけ直すと型は通るのに実行時に落ちる。
 - `NOCARE` は `any` のエイリアス。型推論を意図的に諦めている箇所の目印なので、`unknown` に置き換えようとしない。
+- 権限の判定は fail closed に保つ（→ SPEC D-22〜D-24）。`authorizedByDeclaration` / `refusedGoal` / `usecaseFrom` の entry 検査を触るときは、「分からなければ拒否」になっているかを確かめ、`test/authorizations.test.ts` と `test/unauthorized.test.ts` を壊して落ちることを見る。
 - コーススタイルは `basics` / `alternatives` / `goals` の3つ固定。増やす前に SPEC D-2 を読む。
 - コーディング規約は `.eslintrc.js` が持つ: インデント4スペース、ダブルクォート、セミコロン必須、改行 LF。プロパティの区切りカンマを行頭に置く既存スタイルに合わせる。
 - `README.md` は現行 API とズレている（`BaseScenario` / `MutableContext` は存在しない）。**README を仕様の根拠にしない**。正は `src/` と `docs/SPEC.md`（→ TASK-TREE T-2）。

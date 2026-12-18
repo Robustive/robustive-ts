@@ -4,7 +4,7 @@
 
 - 書いた所: robustive-ts（master `f506702`、公開済みの 1.4.0 のコードを読んで書いた）
 - 宛先: Inspector、robustive-harness-ts（prototype-boilerplate にも関係する）
-- 状態: **形は決まった（8 節、2026-12-18）。実装していない。SPEC にもまだ書いていない。** 2〜3 節は回答を受ける前の案で、8 節と食い違う所は 8 節が正
+- 状態: **実装した（2026-12-18、ブランチ `feature/authorizations`。未公開）。決定は `docs/SPEC.md` の D-22〜D-24 が正。この文書は、検討の記録として残す。** 2〜3 節は回答を受ける前の案で、8 節と食い違う所は 8 節が正
 - 元の文書:
   - prototype-boilerplate `docs/handoff/authorize-reject-outside-scenario.md`（`unauthorized` hook の相談）
   - Inspector `docs/handoff/entry-actors-in-authorize.md`（Step 1 / Step 2 の提案）
@@ -350,3 +350,18 @@ Inspector の今のコードを grep と読みで確かめた上での回答。p
 - TS 側で書くこと: 「`performedScenario` は `[始めようとした scene, goal]`」と約束するとき、Java で entry から始めた場合は別、と添える。
 - robustive-harness-ts に確かめること（先方から）: Java で、並びが `[Y]`（＋始めの名前）でも check が通る形にできるか。
 - hook が無いときの違い（TS は reject して `complete` を呼ばない、Java は `Failure(NotAuthorized)` で `complete` を呼ぶ）は、今のまま残る。
+
+## 10. 実装して分かったこと（2026-12-18）
+
+6 節と 8 節で「実装で確かめる」としていた 3 点は、どれも成り立った。
+
+- `Authorizations<Z, Kind>` で、scene 名と kind を絞れる。`satisfies` を付ければ `as const` は要らない（literal 型が残る）。scene の無い course（`empty`）には何も書けない。
+- `IActor<User, Kind extends string = string>` は、既存の型（`A extends IActor<NOCARE>`）と整合する。`readonly kind = "pmo"` と書いた class の `kind` は literal 型になり、`Extract<Actor, { kind: "pmo" }>` で絞り込める。
+- `static authorizations` が無い Scenario と、`scenes` に無い scene 名を列挙した Scenario を、`ConsistentRequirements` が型で拒否する（`satisfies` を付け忘れても止まる）。
+
+proposal から変えた点・足した点:
+
+- `Scenario#authorize(actor, domain, usecase, course, scene)` は、「その scene から始める場合」の判定（宣言と delegate の AND）を返す。flow の途中かどうかは Usecase だけが知っているので、`progress` の 2 step 目以降の判定は Usecase の中で行う。
+- 宣言は、Scenario のインスタンスの外（`WeakMap`）に持つ。サブクラスがインスタンスに同名のプロパティを生やしても、差し替わらない。
+- `unauthorized` hook が goals 以外を返した／reject した／throw したときの `ActorNotAuthorizedToInteractIn` は、原因を `cause` に持つ。
+- `AuthorizedKinds<T, C, S>` を公開した（entry を始められる kind の union を、宣言の型から導く）。
