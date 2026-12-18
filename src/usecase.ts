@@ -40,8 +40,9 @@ type EntryScenes<Z extends Scenes, C extends EntryCourses> = Z[C] extends Empty 
 
 /**
  * Which kinds of actors may start a usecase, and at which entries (see docs/SPEC.md D-22).
- * A key is the `kind` of an actor; its value lists the scenes that kind may start from outside, by course.
- * An actor whose kind is not a key is refused. A kind may be a key without any entry: `{ user: {} }`.
+ * A key is the `kind` of an actor; its value lists the scenes that kind may start the usecase at, by course.
+ * A scene no kind lists cannot be started by anyone. A kind without any entry (`{ user: {} }`) cannot start anything,
+ * the same as a kind that is not a key.
  *
  * ```
  * static readonly authorizations = {
@@ -317,7 +318,7 @@ const listsScene = (granted: unknown, course: string, scene: string): boolean =>
     return Array.isArray(scenes) && scenes.includes(scene);
 };
 
-/** A scene is an entry when some kind lists it. Scenes in goals are never entries. */
+/** A scene is an entry, a scene a usecase may start at, when some kind lists it. Scenes in goals are never entries. */
 const isEntry = (authorizations: Authorizations<Scenes>, course: string, scene: string): boolean => {
     return entryCourses.includes(course)
         && Object.keys(authorizations).some(kind => listsScene(authorizations[kind], course, scene));
@@ -325,13 +326,13 @@ const isEntry = (authorizations: Authorizations<Scenes>, course: string, scene: 
 
 /**
  * The check by `static authorizations` (see docs/SPEC.md D-22).
- * The kind of the actor must be a key. In addition, when the usecase starts at an entry, that kind must list it.
- * A scene that is not an entry, or one reached in the middle of a flow, is only subject to the first check.
+ * The kind of the actor must be a key. In addition, the scene the usecase starts at must be listed by that kind:
+ * a scene no kind lists cannot be started by anyone. A scene reached in the middle of a flow is only subject to the first check.
  */
 const authorizedByDeclaration = (authorizations: Authorizations<Scenes> | undefined, actor: IActor<NOCARE>, course: string, scene: string, atStart: boolean): boolean => {
     const kind: unknown = (actor as { kind?: unknown } | null | undefined)?.kind;
     if (authorizations === undefined || typeof kind !== "string" || !hasOwn(authorizations, kind)) { return false; }
-    if (!atStart || !isEntry(authorizations, course, scene)) { return true; }
+    if (!atStart) { return true; }
     return listsScene(authorizations[kind], course, scene);
 };
 

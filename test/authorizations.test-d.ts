@@ -9,7 +9,7 @@ const R = new Robustive<AttachRequirements>(attachRequirements);
 
 describe("Authorizations の型", () => {
     it("scene 名と kind を絞り、literal 型を残す", () => {
-        expectTypeOf(attachAuthorizations.user.basics).toEqualTypeOf<"systemStores"[]>();
+        expectTypeOf(attachAuthorizations.user.basics).toEqualTypeOf<("userAttaches" | "systemStores")[]>();
         expectTypeOf(attachAuthorizations.pmo.alternatives).toEqualTypeOf<("agentWritesLog" | "pmoReads")[]>();
     });
 
@@ -56,8 +56,8 @@ describe("AuthorizedKinds: entry を始められる kind を、宣言の型か�
 
     it("entry でない scene、宣言に無い名前、course 違いは、never にならず型エラーになる", () => {
         // 名前を変えたとき、黙って「だれも通さない型」になるのを防ぐ（Inspector の指摘、2026-12-18）
-        // @ts-expect-error userAttaches は entry ではない
-        type NotEntry = AuthorizedKinds<Table, "basics", "userAttaches">;
+        // @ts-expect-error systemRetries は、どの kind も列挙していない
+        type NotEntry = AuthorizedKinds<Table, "alternatives", "systemRetries">;
         // @ts-expect-error typo は宣言に無い
         type Typo = AuthorizedKinds<Table, "basics", "typo">;
         // @ts-expect-error agentWritesLog は alternatives の entry

@@ -1,11 +1,12 @@
 import { AbstractActor, Authorizations, Context, empty, IScenarioDelegate, Scenario, Scenes, withValues } from "../src/index.js";
 
 /**
- * entry ごとに始められる actor が違うユースケース（→ docs/SPEC.md D-22）。
- * - userAttaches は frontend が始める scene で、entry ではない。
- * - systemStores は user だけの entry。agent の flow も、途中でここを通る。
+ * 始められる scene（entry）が kind ごとに違うユースケース（→ docs/SPEC.md D-22）。
+ * - userAttaches は frontend が trigger する scene。user だけの entry。
+ * - systemStores は backend が外から受ける scene。user だけの entry。agent の flow も、途中でここを通る。
  * - agentWritesLog は agent と pmo の entry。pmoReads は pmo だけの entry。
- * - service は key だけを持ち、entry を持たない。nobody は key も持たない。
+ * - systemRetries は flow の途中にしか現れない scene で、どの kind も列挙していない（誰も始められない）。
+ * - service は key だけを持ち、entry を持たない。nobody は key も持たない。どちらも、何も始められない。
  */
 export const AttachScenes = {
     basics: {
@@ -15,6 +16,7 @@ export const AttachScenes = {
     , alternatives: {
         agentWritesLog: withValues<{ file: string }>()
         , pmoReads: empty
+        , systemRetries: withValues<{ file: string }>()
     }
     , goals: {
         stored: withValues<{ file: string }>()
@@ -27,7 +29,7 @@ export type AttachScenes = typeof AttachScenes;
 export type Kind = "nobody" | "user" | "agent" | "pmo" | "service";
 
 export const attachAuthorizations = {
-    user: { basics: ["systemStores"] }
+    user: { basics: ["userAttaches", "systemStores"] }
     , agent: { alternatives: ["agentWritesLog"] }
     , pmo: { alternatives: ["agentWritesLog", "pmoReads"] }
     , service: {}
@@ -45,6 +47,7 @@ export const attachNext: NonNullable<AttachDelegate["next"]> = (to, _actor, scen
     case "userAttaches":
         return scenario.just(scenario.basics.systemStores({ file: to.file }));
     case "agentWritesLog":
+    case "systemRetries":
         return scenario.just(scenario.basics.systemStores({ file: to.file }));
     case "systemStores":
         return scenario.just(scenario.goals.stored({ file: to.file }));

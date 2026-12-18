@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）は済み、どちらも「形を変えてほしい所は無い」。prototype-boilerplate には試し方を伝えてあり、結果は未着。push・PR・タグ（T-18.12）は、利用者の指示で行う。
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）を待っている。push・PR・タグ（T-18.12）は、利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -155,6 +155,8 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - Inspector: 44 usecase を移して、型検査はエラー 0、テストは 3,122 件中 3,117 件が通過（残り 5 件は D-22 のとおりの動きの違いで、期待値を変える話）。確かめていないのは、ブラウザと起動したサーバーでの動き、本物の delegate に入れた `unauthorized` hook、`progress`
     - robustive-harness-ts: 17 usecase のプロダクトの写しで型検査まで、小さな usecase 1 つで実行まで（`interactedBy` だけ）。`usecaseFrom` と `unauthorized` hook は README と CHANGELOG のとおりに動き、ツールの check と図も通った。流していないのは、`progress`、delegate の `authorize` との AND、`ScenarioDelegateWrapper`（こちらのテストが持つ）
     - prototype-boilerplate: 試し方を伝えた（2026-12-18）。結果は未着
+  - [x] T-18.11a 開始のルールを変えた（Inspector の提案、利用者が決定、2026-12-18）: 開始の scene は、その kind が必ず列挙していること。どの kind も列挙していない scene は誰も始められない。`nobody: {}` と key なしは同じ動き。`usecaseFrom` は列挙された scene を作る（frontend が trigger する scene も含む。API が受ける scene の絞り込みはプロダクトの責務）→ SPEC D-22
+  - [ ] T-18.11b 変えた形を、Inspector、robustive-harness-ts、prototype-boilerplate に試してもらう（宣言に、frontend が trigger する scene と server の中から始める scene の書き足しが要る）
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める

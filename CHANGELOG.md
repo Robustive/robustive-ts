@@ -22,25 +22,24 @@ This release contains breaking changes although it is a minor version, for the s
 
   The library trusts `actor.kind`: create actors only in your own code, never from untrusted input.
 
-- **Breaking:** A `Scenario` subclass must declare `static readonly authorizations`: for each kind of actor, the scenes that kind may start the usecase at from outside (the *entries*). `Robustive` rejects, at the type level, a class without it and a table that names a scene missing from `static scenes`. Constructing a scenario without it throws.
+- **Breaking:** A `Scenario` subclass must declare `static readonly authorizations`: for each kind of actor, the scenes that kind may start the usecase at (the *entries*). List every scene a usecase starts at: the ones a user triggers on the frontend, the ones the backend receives, and the ones started inside the server. `Robustive` rejects, at the type level, a class without it and a table that names a scene missing from `static scenes`. Constructing a scenario without it throws.
 
   ```typescript
   export class AttachFileScenario extends Scenario<AttachFileScenes> {
       static readonly scenes = AttachFileScenes;
       static readonly authorizations = {
-          authenticatedUser: { basics: ["serviceStoresAttachment"] }
+          authenticatedUser: { basics: ["userAttachesFile", "serviceStoresAttachment"] }
           , agent: { alternatives: ["agentWritesWorklog"] }
-          , service: {}      // may perform the usecase, but has no entry
       } satisfies Authorizations<AttachFileScenes, ActorKind>;
   }
   ```
 
   The compiler reports classes without it on the line that calls `new Robustive(requirements)`, as missing properties named `"static authorizations is missing in <domain>.<usecase>"`: the first few, and how many more. `ScenariosWithoutAuthorizations<Requirements>` is the full list. If you type-check incrementally (`tsc -b`, `vue-tsc -b`), force a full check after upgrading: a cached result may report no errors.
 
-  Before a usecase runs, an actor whose kind is not a key is refused. When the usecase starts at an entry, the kind must list that scene, however the usecase was created (`usecaseFrom` or `U.domain.usecase.course.scene(values)`). A scene that is not an entry, and a scene reached in the middle of a flow, are only subject to the first check. **A usecase without a delegate `authorize` used to be open to anyone; now every kind that may perform it has to be a key.** To keep a usecase open, list every kind.
+  Before a usecase runs, the kind of the actor must list the scene the usecase starts at, however the usecase was created (`usecaseFrom` or `U.domain.usecase.course.scene(values)`). A scene no kind lists cannot be started by anyone, and a kind with nothing listed (`nobody: {}`) cannot start anything. A scene reached in the middle of a flow only requires the kind to be a key. **A usecase without a delegate `authorize` used to be open to anyone; now every kind has to list the scenes it starts at.** To keep a usecase open, list them for every kind.
 
-- **Breaking:** `IActor#isAuthorizedTo` is removed. Move the table it consulted into `static authorizations` (a kind may perform a usecase when it is a key). `canAccessPage` stays.
-- **Breaking:** `usecaseFrom` only creates a usecase at an entry. It returns `undefined` for a declared scene that no kind lists, and for every scene in `goals`. Declare the scene as an entry, or create the usecase with `U.domain.usecase.course.scene(values)`. A handler that answered 401 or 403 for such a scene now sees `undefined` before the actor is looked at, the same as for an unknown name; check `actor.kind` against the `authorizations` yourself first if you need to keep those answers apart.
+- **Breaking:** `IActor#isAuthorizedTo` is removed. Move the table it consulted into `static authorizations` (a kind may perform a usecase when it lists a scene to start at). `canAccessPage` stays.
+- **Breaking:** `usecaseFrom` only creates a usecase at an entry. It returns `undefined` for a declared scene that no kind lists, and for every scene in `goals`, before the actor is looked at, the same as for an unknown name. Entries include the scenes the frontend starts at, so `usecaseFrom` creates those too: which scenes your API accepts is still yours to check.
 - **Breaking:** `authorize` of a delegate, of `Scenario` and of `ScenarioDelegateWrapper` takes two more arguments: the course and the scene about to be performed. A delegate that implements `authorize` with three parameters still compiles and works. Code that *calls* `authorize` with three arguments no longer compiles: pass all five. `authorize` of a delegate is now an additional check: it cannot overrule a refusal by `static authorizations`.
 
 ### Added

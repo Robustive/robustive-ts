@@ -365,3 +365,16 @@ proposal から変えた点・足した点:
 - 宣言は、Scenario のインスタンスの外（`WeakMap`）に持つ。サブクラスがインスタンスに同名のプロパティを生やしても、差し替わらない。
 - `unauthorized` hook が goals 以外を返した／reject した／throw したときの `ActorNotAuthorizedToInteractIn` は、原因を `cause` に持つ。
 - `AuthorizedKinds<T, C, S>` を公開した（entry を始められる kind の union を、宣言の型から導く）。
+
+## 11. 試してもらって変えたこと（2026-12-18）
+
+Inspector と robustive-harness-ts がローカルで試したあと、Inspector から届いた提案を、利用者が採用した。正は `docs/SPEC.md` の D-22。
+
+- **開始の scene は、その kind が必ず列挙していること。** 8 節までは「どの kind も列挙していない scene は、kind の key があれば始められる」（frontend が trigger する scene は列挙しない前提）だった。
+- 変えた理由:
+  1. 開始の scene を書き忘れると、key を持つ kind の誰でも始められた（開く側に倒れる）。
+  2. `nobody: {}` と key なしで、止まる場所が変わった（前者は frontend の scene を始められて backend で拒否、後者は frontend で止まる）。
+  3. Standalone 型のプロダクトには「外から届く scene」が無いので、宣言が key だけになり、scene ごとの検査が働かなかった。
+- entry の意味は「外から始められる scene」から「その kind が usecase を始められる scene」に変わる。frontend が trigger する scene、backend が外から受ける scene、server の中から始める scene を、すべて書く。
+- `usecaseFrom` は、列挙された scene を作る（実装は変えていない）。frontend が trigger する scene も作るようになるので、API が受ける scene の絞り込みは、プロダクトが持つ（`endpoints` のテーブル）。宣言に「外から届く」印を足す案は採らなかった。optional な欄として、あとから足せる。
+- key だけの kind（`{ service: {} }`）は書けるが、key が無いのと同じで、何も始められない。

@@ -236,21 +236,21 @@ const next = await usecase.progress(new Nobody());
 
 ### Authorize actors
 
-`static authorizations` declares, for each kind of actor, the scenes that kind may start the usecase at from outside. Those scenes are the *entries* of the usecase.
+`static authorizations` declares, for each kind of actor, the scenes that kind may start the usecase at. Those scenes are the *entries* of the usecase. List every scene a usecase starts at: the ones a user triggers on the frontend, the ones the backend receives, and the ones started inside the server.
 
 ```typescript
 static readonly authorizations = {
-    authenticatedUser: { basics: ["serviceStoresAttachment"] }
+    authenticatedUser: { basics: ["userAttachesFile", "serviceStoresAttachment"] }
     , agent: { alternatives: ["agentWritesWorklog"] }
     , pmo: { alternatives: ["agentWritesWorklog"] }
-    , service: {}      // may perform the usecase, but has no entry
 } satisfies Authorizations<AttachFileScenes, ActorKind>;
 ```
 
 Before a usecase runs, robustive-ts checks the actor against it:
 
 - An actor whose `kind` is not a key is refused.
-- When the usecase starts at an entry, the kind of the actor must list that scene. This applies however the usecase was created: by `usecaseFrom`, and by `U.domain.usecase.course.scene(values)` as well, so code inside the server cannot start an entry as a kind that does not list it. A scene that is not an entry (for example one the frontend starts with, or one started inside the server) and a scene reached in the middle of a flow are not subject to this second check.
+- The scene the usecase starts at must be listed by the kind of the actor. This applies however the usecase was created: by `usecaseFrom`, and by `U.domain.usecase.course.scene(values)` as well. A scene no kind lists cannot be started by anyone, so a forgotten entry fails closed. A kind with nothing listed (`nobody: {}`) cannot start anything, the same as a kind that is not a key.
+- A scene reached in the middle of a flow is not subject to this second check: an agent that starts at its own entry may pass through a scene only users may start at.
 - `authorize` of the delegate, if any, must pass as well. It cannot overrule a refusal by the declaration.
 
 `interactedBy` checks once, before the first scene. `progress` checks on every step.
@@ -363,7 +363,8 @@ The function is called only after all four names have been checked, the scene ha
 
 `usecaseFrom` only checks the names and that the scene is an entry. The rest is up to you:
 
-- `undefined` means either that a name is not declared or that the scene is not an entry, and the actor has not been looked at yet. So a request for a scene that is not an entry gets the same answer as one for an unknown name (typically 404), whoever sends it, where a handler that used to authorize first answered 401 or 403. To tell the cases apart, check `actor.kind` against `XxxScenario.authorizations` yourself before calling `usecaseFrom`.
+- `undefined` means either that a name is not declared or that the scene is not an entry (no kind lists it), and the actor has not been looked at yet. So a request for a scene in `goals`, or for one that only appears in the middle of a flow, gets the same answer as one for an unknown name (typically 404), whoever sends it.
+- **Entries include the scenes your frontend starts at.** `usecaseFrom` creates those too. Which scenes your API accepts is yours to decide: keep a table of them and look the scene up before running the usecase.
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
 - Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 

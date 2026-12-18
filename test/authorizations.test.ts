@@ -16,7 +16,7 @@ beforeEach(() => { performed.length = 0; });
 describe("kind が authorizations の key に無い actor", () => {
     it.each([
         ["entry", () => R.attachment.attach.basics.systemStores({ file: "a" })]
-        , ["entry でない scene", () => R.attachment.attach.basics.userAttaches({ file: "a" })]
+        , ["どの kind も列挙していない scene", () => R.attachment.attach.alternatives.systemRetries({ file: "a" })]
         , ["goals の scene", () => R.attachment.attach.goals.read()]
     ])("%s から始めても拒否する", async (_name, create) => {
         await refused(create().interactedBy(new Actor("nobody")));
@@ -39,7 +39,8 @@ describe("kind が authorizations の key に無い actor", () => {
 describe("entry から始めるとき", () => {
     // [course, scene, 始められる kind]
     const entries: [string, () => ReturnType<typeof R.attachment.attach.basics.systemStores>, Kind[]][] = [
-        ["basics.systemStores", () => R.attachment.attach.basics.systemStores({ file: "a" }), ["user"]]
+        ["basics.userAttaches（frontend が trigger する scene）", () => R.attachment.attach.basics.userAttaches({ file: "a" }), ["user"]]
+        , ["basics.systemStores", () => R.attachment.attach.basics.systemStores({ file: "a" }), ["user"]]
         , ["alternatives.agentWritesLog", () => R.attachment.attach.alternatives.agentWritesLog({ file: "a" }), ["agent", "pmo"]]
         , ["alternatives.pmoReads", () => R.attachment.attach.alternatives.pmoReads(), ["pmo"]]
     ];
@@ -55,15 +56,23 @@ describe("entry から始めるとき", () => {
         }
     });
 
-    it("key はあるが entry を持たない kind（service）は、どの entry も始められない", async () => {
+    it("key はあるが entry を持たない kind（service）は、key の無い kind と同じく、何も始められない", async () => {
+        await refused(R.attachment.attach.basics.userAttaches({ file: "a" }).interactedBy(new Actor("service")));
         await refused(R.attachment.attach.basics.systemStores({ file: "a" }).interactedBy(new Actor("service")));
         await refused(R.attachment.attach.alternatives.pmoReads().interactedBy(new Actor("service")));
     });
 });
 
-describe("entry でない scene から始めるとき", () => {
-    it.each(["user", "agent", "pmo", "service"] as const)("key のある kind（%s）は始められる（frontend や server の中からの開始を止めない）", async (kind) => {
-        const result = await R.attachment.attach.basics.userAttaches({ file: "a" }).interactedBy(new Actor(kind));
+describe("どの kind も列挙していない scene から始めるとき", () => {
+    // 開始の scene は、必ず列挙が要る。書き忘れは「始められない」に倒れる（→ docs/SPEC.md D-22）
+    it.each(["user", "agent", "pmo", "service"] as const)("key のある kind（%s）でも始められない", async (kind) => {
+        await refused(R.attachment.attach.alternatives.systemRetries({ file: "a" }).interactedBy(new Actor(kind)));
+        await refused(R.attachment.attach.alternatives.systemRetries({ file: "a" }).progress(new Actor(kind)));
+        expect(performed).toEqual([]);
+    });
+
+    it("frontend が trigger する scene から始めて、backend の entry を通って終わる", async () => {
+        const result = await R.attachment.attach.basics.userAttaches({ file: "a" }).interactedBy(new Actor("user"));
 
         expect(result.type).toBe(InteractResultType.success);
         expect(result.performedScenario.map(context => context.scene)).toEqual(["userAttaches", "systemStores", "stored"]);
@@ -161,14 +170,17 @@ describe("Scenario#authorize", () => {
     it("その scene から始める場合の判定を返す（宣言と delegate の AND）", () => {
         expect(scenario.authorize(new Actor("user"), "attachment", "attach", "basics", "systemStores")).toBe(true);
         expect(scenario.authorize(new Actor("agent"), "attachment", "attach", "basics", "systemStores")).toBe(false);
-        expect(scenario.authorize(new Actor("agent"), "attachment", "attach", "basics", "userAttaches")).toBe(true);
+        expect(scenario.authorize(new Actor("user"), "attachment", "attach", "basics", "userAttaches")).toBe(true);
+        expect(scenario.authorize(new Actor("agent"), "attachment", "attach", "basics", "userAttaches")).toBe(false);
+        expect(scenario.authorize(new Actor("user"), "attachment", "attach", "alternatives", "systemRetries")).toBe(false);
         expect(scenario.authorize(new Actor("nobody"), "attachment", "attach", "basics", "userAttaches")).toBe(false);
     });
 });
 
 describe("usecaseFrom は entry だけを作る", () => {
     it.each([
-        ["basics", "systemStores"]
+        ["basics", "userAttaches"]
+        , ["basics", "systemStores"]
         , ["alternatives", "agentWritesLog"]
         , ["alternatives", "pmoReads"]
     ])("entry（%s.%s）は作る", (course, scene) => {
@@ -176,7 +188,7 @@ describe("usecaseFrom は entry だけを作る", () => {
     });
 
     it.each([
-        ["basics", "userAttaches"]
+        ["alternatives", "systemRetries"]
         , ["goals", "stored"]
         , ["goals", "read"]
         , ["goals", "signInRequired"]
