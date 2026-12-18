@@ -270,6 +270,43 @@ R.usecaseFrom("attachment", "attachFile", "basics", "ユーザはファイルを
 - entry が system 主語の scene のときの描き方（robustness 図では、actor は boundary にだけ触れる）。
 - `scaffold` は今、プロダクトの権限テーブル（`src/domain/actors/usecaseAuthorization.ts`）に不足行を差し込み、Java 用の `UsecaseAuthorization` も同じテーブルから作っている。**3.5 の「`isAuthorizedTo` を残すか消すか」と、テーブルの正が `static authorizations` に移るかで、この仕組みを作り直すことになる。**
 
-### 7.2 Inspector
+### 7.2 Inspector（2026-12-18 受領）
 
-未受領。
+Inspector の今のコードを grep と読みで確かめた上での回答。proposal のコードを当てて、コンパイルや実行はしていない。**1.5.0 の breaking change で、Inspector が詰まる箇所は見つからなかった。**
+
+| 問 | 回答 |
+|---|---|
+| 1. `authorize` を 3 引数で呼び出している箇所 | 無い（`.authorize(` の呼び出しは、製品コードにもテストにも 0 件。`super.authorize` も、`ScenarioDelegateWrapper` の subclass も、手書きの wrapper も無い）。required で困らない。`progress` も使っていない（全部 `interactedBy`） |
+| 2. actor の kind | 今は持っていない。判定は class の一致（`actor.constructor === Agent`。`instanceof` ではない）。kind は 5 つ: `nobody` / `authenticatedUser` / `agent` / `service` / `pmo`（権限テーブルの列名と同じ）。`readonly kind` を足すのに障害は無い |
+| 3. 3.2 の形で書き直せるか | 書ける。`allowedOnly` の引数は kind の判定だけで、4 通り（`isAuthenticatedUser` 26、`isAgent, isPmo` 18、`isPmo` 4、`isAgent` 2。数は entry の数）。kind 以外の条件（自分の conversation だけ、など）は entry の handler の中でデータを見て拒否していて、テーブルには移さない |
+| 4. 3.3 (2) で緩くなる箇所 | 無い。frontend が始める scene は entry に列挙しない、という理解で合っている |
+| 5. `usecaseFrom` を使っているか | 2 か所（`robustiveHandler.ts`、`pmo/internalUsecaseApi.ts`）。3.4 が入れば、「entry のテーブルに無い scene は 404」の自前チェックは消せる |
+| 6. hook に名前だけ渡す形 | 作れる。賛成。行き先に、始めようとした scene の値が要る場面は無い |
+
+3.5 と 2.2 の未決事項への希望:
+
+| 項目 | Inspector の希望 |
+|---|---|
+| `authorizations` を required にするか | **required**。書き忘れると開く、を型で止めたい（移行は 44 usecase） |
+| `authorizations` が無い Scenario を `usecaseFrom` で作れるか | required なら問いが消える。optional にするなら、作れない（fail closed） |
+| entry でもある scene に、flow の途中で到達したとき | **拒否しない。entry のチェックは、開始の scene だけ**（下の注意 1） |
+| `unauthorized` の行き先を static のテーブルにも書くか | 置かなくてよい。実行は hook、行き先の正は定義の `@next` |
+| `actor.isAuthorizedTo` | テーブルから導けるなら、消してよい。`canAccessPage` は使っているので残してほしい |
+| 権限で拒否した印 | `success` の結果に optional な field を足す形に賛成（metrics で `denied` を数え続けたい） |
+| hook が goals 以外を返した／reject した | 推奨のとおり（reject） |
+
+ライブラリへの注文・注意:
+
+1. **途中で entry に到達する flow がある。** agent の entry（`エージェントは…`）の本体は、`authenticatedUser` だけの entry でもある system の scene（`システムは…`）へ進む。Inspector は `interactedBy` だけなので、チェックが最初の 1 回なら当たらないが、`progress` で毎 step (3) を当てると止まる。
+2. **`nobody` の key。** 今の権限テーブルは 44 行中 34 行が `nobody: true`。多くは、server の entry が 401 を返すために開けてある。3.3 (1)（key が無ければ拒否）に移すとき、Inspector は「`nobody` の key を残す（entry は空）」か「key を消して、frontend の delegate の `unauthorized` hook でサインインの goal を出す」を選ぶ。**frontend の delegate でも `unauthorized` hook が呼ばれること**（frontend と server で同じ動き）を確かめたい。
+3. **`{ authenticatedUser: {} }`（key はあるが entry が 1 つも無い）を書けること。**
+4. **`authorizations` を持つ Scenario では、`usecaseFrom` が goals の scene を作らない、と明記してほしい**（今は goals も作るので、Inspector は course が `goals` なら 404 にしている）。
+5. **kind の文字列だけで通すなら、「actor はプロダクトが作ったものだけが渡る」という前提を文書に書いてほしい**（今の class 一致の判定は、外から来た object に `kind: "pmo"` と書いてあっても通さない）。
+
+### 7.3 回答を受けた、ライブラリ側の見立て
+
+- 注意 2〜4 は、3.2〜3.4 の案のままで満たせる。hook はライブラリが frontend / server を区別しないので、どちらの delegate でも呼ばれる。course の key は optional なので `{ authenticatedUser: {} }` は書ける。entry は basics / alternatives にしか書けないので、`authorizations` を持つ Scenario では `usecaseFrom` は goals を作らない。実装するときに、それぞれテストを置く。
+- 注意 1 は、3.3 の案を変える必要がある: **(3) の entry チェックは、開始の scene にだけ当てる。** `interactedBy` は最初の 1 回だけなのでそのまま。`progress` は、Usecase を作った時点の scene についてだけ (3) を当て、2 step 目以降は (1) だけにする。
+- 注意 5 は、SPEC と README に前提として書く。
+- 2 者の回答が揃った項目: `unauthorized` の行き先の static テーブルは置かない／hook は名前だけ受け取る／goals 以外は reject／結果の印は `success` に optional な field。
+- 残る決め（ユーザー）: `authorizations` を required にするか（Inspector は required を希望。prototype-boilerplate も全 Scenario に書くことになる）／`isAuthorizedTo` を消すか（robustive-harness-ts の `scaffold` の作り直しに関わる）／結果の印の field 名／Step 1 と Step 2 を同じバージョンで出すか。
