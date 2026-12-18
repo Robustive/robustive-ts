@@ -35,6 +35,8 @@ This release contains breaking changes although it is a minor version, for the s
   }
   ```
 
+  The compiler reports a class without it on the line that calls `new Robustive(requirements)`, as `Property 'authorizations' is missing in type 'typeof XxxScenario'`, one class at a time. To find them all at once, search for `static readonly scenes`.
+
   Before a usecase runs, an actor whose kind is not a key is refused. When the usecase starts at an entry, the kind must list that scene. A scene that is not an entry, and a scene reached in the middle of a flow, are only subject to the first check. **A usecase without a delegate `authorize` used to be open to anyone; now every kind that may perform it has to be a key.** To keep a usecase open, list every kind.
 
 - **Breaking:** `IActor#isAuthorizedTo` is removed. Move the table it consulted into `static authorizations` (a kind may perform a usecase when it is a key). `canAccessPage` stays.

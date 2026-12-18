@@ -160,8 +160,11 @@ const ContextFactory = class ContextFactory<C extends Courses> {
  * A Scenario subclass must expose its scenes as `static readonly scenes` so that
  * the factories can validate scene names at runtime (see docs/SPEC.md D-17),
  * and `static readonly authorizations` to declare who may start it (see docs/SPEC.md D-22).
+ * The latter is not part of this constraint on purpose: it is only checked by ConsistentRequirements,
+ * where `new Robustive(requirements)` is called, so that a missing declaration is reported once, there,
+ * instead of at every use of `Robustive<R>`.
  */
-type ScenarioConstructor<D extends string, U extends string> = (new (domain: D, usecase: U, id: string) => Scenario<NOCARE, NOCARE>) & { readonly scenes: Scenes; readonly authorizations: Authorizations<Scenes> };
+type ScenarioConstructor<D extends string, U extends string> = (new (domain: D, usecase: U, id: string) => Scenario<NOCARE, NOCARE>) & { readonly scenes: Scenes };
 type UsecaseScenarios<D extends string> = { [U in string] : ScenarioConstructor<D, U> };
 export type DomainRequirements = { [D in string] :  UsecaseScenarios<D> };
 
@@ -857,10 +860,13 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
  * a Scenario whose `static authorizations` names a scene that is not in those scenes (see docs/SPEC.md D-22),
  * and a domain named after a member of Robustive (see docs/SPEC.md D-18):
  * such an entry collapses to `never`, so the requirements no longer type-check.
+ * A Scenario without `static authorizations` is asked for one, so that the error names the missing property.
  */
 export type ConsistentRequirements<R extends DomainRequirements> = {
     [D in keyof R]: D extends ReservedDomainNames ? never : {
-        [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U>; readonly authorizations: Authorizations<InferScenes<R, D, U>> } ? R[D][U] : never
+        [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U> }
+            ? R[D][U] extends { readonly authorizations: Authorizations<InferScenes<R, D, U>> } ? R[D][U] : { readonly authorizations: Authorizations<InferScenes<R, D, U>> }
+            : never
     }
 };
 

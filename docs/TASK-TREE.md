@@ -149,6 +149,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-18.8 テスト: `test/authorizations.test.ts`、`test/unauthorized.test.ts`、`test/authorizations.test-d.ts` を追加。既存の fixture とテストを `kind` と `static authorizations` に合わせた。実装を 1 か所ずつ壊して（kind を見ない／entry の列挙を見ない／途中の scene にも entry の検査を当てる／`usecaseFrom` が entry 以外も作る／goals 以外の行き先を通す／delegate の `authorize` を見ない／wrapper が `unauthorized` を渡さない）、どれもテストが落ちることを確認
   - [x] T-18.9 README（"Authorize actors" の節ほか）、`CHANGELOG.md` の 1.5.0 の節、`package.json` を 1.5.0
   - [x] T-18.10 `yarn lint` / `yarn test`（14 ファイル・210 件、型エラーなし）/ `yarn build` を通した
+  - [x] T-18.10a robustive-harness-ts の 1 回目の結果（2026-12-18）: `authorizations` を足すだけで型は通り、ツールの生成コードに直す所は出なかった。指摘を受けて、`authorizations` の有無の型検査を `new Robustive(...)` の引数だけにした（`DomainRequirements` の制約から外した。宣言が 1 つ無いと 258 件のエラーに波及していた）→ SPEC D-22
   - [ ] T-18.11 Inspector と robustive-harness-ts に、ローカル（ブランチ `feature/authorizations`）で試してもらう（利用者の方針、2026-12-18）。**結果が出るまで、push・PR・タグはしない**
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17

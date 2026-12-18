@@ -147,7 +147,7 @@ import { Robustive } from "@robustive/robustive-ts";
  *
  *  ```
  *  type UsecaseScenarios<D extends string> = {
- *      [U in string]: (new (domain: D, usecase: U, id: string) => Scenario<any, any>) & { readonly scenes: Scenes; readonly authorizations: Authorizations<Scenes> }
+ *      [U in string]: (new (domain: D, usecase: U, id: string) => Scenario<any, any>) & { readonly scenes: Scenes }
  *  };
  *  type DomainRequirements = { [D in string]: UsecaseScenarios<D> };
  *  ```
@@ -163,6 +163,8 @@ const requirements = {
 type Requirements = typeof requirements;
 const U = new Robustive<Requirements>(requirements);
 ```
+
+`new Robustive(requirements)` is where the compiler checks every scenario: a class without `static authorizations`, or one whose table names a scene missing from `static scenes`, is reported on this line, one class at a time.
 
 ### Perform a Usecase
 

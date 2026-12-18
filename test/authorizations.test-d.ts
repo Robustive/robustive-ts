@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { AbstractActor, Authorizations, AuthorizedKinds, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, Scenario, ScenarioDelegateWrapper, Scenes, withValues } from "../src/index.js";
+import { AbstractActor, Authorizations, AuthorizedKinds, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, Scenario, ScenarioDelegateWrapper, Scenes, Usecase, withValues } from "../src/index.js";
 import { Actor, attachAuthorizations, AttachDirective, AttachRequirements, attachRequirements, AttachScenario, AttachScenes, Kind } from "./authorizationFixtures.js";
 
 /**
@@ -86,6 +86,18 @@ describe("Robustive は static authorizations を要求する", () => {
 
         // @ts-expect-error typo は scenes に無い
         new Robustive<typeof typo>(typo);
+    });
+
+    it("エラーは new Robustive の引数にだけ出る。Robustive<R> や Usecase<R, …> を使う箇所には波及しない", () => {
+        class Bare extends Scenario<AttachScenes> {
+            static readonly scenes = AttachScenes;
+        }
+        void Bare;
+        type Bad = { attachment: { attach: typeof Bare } };
+
+        // 宣言が 1 つ無いだけで、R を使う全箇所がエラーになると、元の 1 件が埋もれる（→ docs/SPEC.md D-22）
+        expectTypeOf<Usecase<Bad, "attachment", "attach">["name"]>().toEqualTypeOf<"attach">();
+        expectTypeOf<Robustive<Bad>["keys"]["attachment"]>().toEqualTypeOf<"attachment">();
     });
 
     it("正しく宣言した Scenario は通る", () => {
