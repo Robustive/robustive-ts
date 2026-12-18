@@ -244,3 +244,32 @@ R.usecaseFrom("attachment", "attachFile", "basics", "ユーザはファイルを
 - この文書のコードは、どれも書いただけで、コンパイルも実行もしていない。特に、3.2 の `Authorizations` 型（scene 名の絞り込み）、entry の handler の actor 型の逆引き、`IActor<User, Kind>` が既存の型（`IScenarioDelegate`、`InteractResult` の `A extends IActor<NOCARE>`）と整合するか。
 - Inspector と prototype-boilerplate のコードは、元の 2 つの文書の引用でしか読んでいない。
 - 確かめたのは、robustive-ts の今のコード（`src/usecase.ts`、`src/actor.ts`）: `authorize` の呼び出し位置（`interactedBy` は最初の 1 回、`progress` は毎 step）、`withValues` の戻り値の型、course が 3 つ固定であること、`usecaseFrom` の照合の順。
+
+## 7. 回答
+
+### 7.1 robustive-harness-ts（2026-12-18 受領。ツールは origin/main `10c613f`）
+
+ツールの reader（`src/read/scenes.ts`、`src/read/code.ts`）を読んだ上での回答。`static authorizations` を読む部分は未実装なので、「読める」は構文からの見立て。ツール側の仕様変更は、先方のユーザーの判断が要る。
+
+| 問 | 回答 |
+|---|---|
+| 1. `static authorizations` を読めるか | 今は読んでいない（reader は `export const XxxScenes = {…} satisfies Scenes` だけを見ていて、Scenario class は見ていない）。3.2 の形なら、型チェック無しに構文だけで読める。**条件: object literal そのものであること**（spread、computed key、関数で作ったテーブル、別ファイルから import した値は読めない）。`static scenes = XxxScenes` も identifier そのものであること。scene 名は文字列 literal のほうが確実（`K.名前` / `K["名前"]` の形も読める） |
+| 2. kind が key か、scene が key か | ツールには差が無い。差が出るのは人の読み方と diff（scene が key なら entry を足す diff が 1 行。kind が key なら usecase 単位の権限が見やすい） |
+| 3. `unauthorized` の行き先を何から読むか | **(c) 定義の `@next` と、(a) behavior のテーブルの組で足りる。(b) static のテーブルは、図のためには不要**（同じことを 3 か所に書くことになる）。(a) の条件: プロダクトの書き方が scene を key にしたテーブルで、delegate の hook は `table[course]?.[scene]?.(actor)` と引くだけにすること。hook の中で `switch` / `if` で scene を見分けると読めない。hook が名前（`course`、`scene`）を受け取る形は、この引き方に合う |
+| 4. `scaffold` が経路を列挙できるか | 今は数えていない。テーブルがあれば数えられるが、足りないものが 2 つ: (i) **kind の全一覧**（テーブルに出てこない kind、例えば `nobody` が落ちる。`ActorKind` の union を決まった場所から読むか、設定に書く）、(ii) 拒否された kind がどの goal に着くか（hook は関数なので、「X からは goal A か B」までしか分からない） |
+| 5. Java 版と揃えてほしい点 | 実行の形（hook か結果か）は揃っていなくてよい。揃えてほしいのは、(i) **Java でも、権限の拒否を scenario の中の goal で終えられること**（今のままだと、同じ定義で TS は check が通り、Java は「コードが進まない」になる）、(ii) 行き先を書く場所が scene ごとに決まっていること。`authorizations` も、Java 側に同じ内容が要る（object literal なら、中立の形へ運べる） |
+
+未決事項へのツールからの意見:
+
+- 2.2「hook が goals 以外を返したら reject」に賛成。結果の印は、ツールには不要。`performedScenario` が `[始めようとした scene, goal]` になるのは、テストの経路と合う。
+- `withValues<…>().startedBy(…)` と Scenes の中の `unauthorized:` を採らなかったのは、ツールにも都合がよい。
+
+ツール側で決めが要る点（ライブラリの形が決まったら、先方へ知らせる）:
+
+- kind の文字列から、図の actor 名への対応（今は scene 名の主語と `@actor` から出している）。
+- entry が system 主語の scene のときの描き方（robustness 図では、actor は boundary にだけ触れる）。
+- `scaffold` は今、プロダクトの権限テーブル（`src/domain/actors/usecaseAuthorization.ts`）に不足行を差し込み、Java 用の `UsecaseAuthorization` も同じテーブルから作っている。**3.5 の「`isAuthorizedTo` を残すか消すか」と、テーブルの正が `static authorizations` に移るかで、この仕組みを作り直すことになる。**
+
+### 7.2 Inspector
+
+未受領。
