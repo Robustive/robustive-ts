@@ -383,6 +383,7 @@ DomainRequirements（利用側が宣言）
   - 3 (b) を開始の scene に限るのは、ある kind の entry から始まった flow が、別の kind だけの entry でもある scene へ途中で進むことがあるため（Inspector: agent の entry から、`authenticatedUser` の entry でもある system の scene へ）。`interactedBy` は開始時に 1 回だけ検査する。`progress` は毎 step 検査するが、(b) は最初の step だけ。
 - 前提（利用側の責務）: **ライブラリは `actor.kind` の文字列だけで判定する。** actor を作るのはプロダクトのコードだけにし、外から来た object を actor として渡さないこと。kind の全一覧（union）はプロダクトが持つ。ライブラリは一覧を知らない。
 - 型の検査の場所: `static authorizations` の有無と scene 名は、`new Robustive(requirements)` の引数（`ConsistentRequirements`）でだけ検査する。`DomainRequirements` の制約には入れない。入れると、宣言の無い Scenario が 1 つあるだけで `Robustive<R>` を使う全箇所がエラーになり、元の 1 件が埋もれる（robustive-harness-ts がローカルで試して、17 usecase のプロダクトで 258 件中 1 件だった。2026-12-18）。宣言の無い class は、`"static authorizations is missing in <domain>.<usecase>"` という名前の property が足りない、というエラーにして、まとめて挙げる（`DeclaredAuthorizations`。TypeScript は先頭の数件と残りの件数を出す。全部は、公開の型 `ScenariosWithoutAuthorizations<R>` で得られる）。1 class ずつしか分からないと、移行で型検査を usecase の数だけ繰り返すことになる（Inspector と robustive-harness-ts の指摘、2026-12-18）。実行時は、`Scenario` の constructor が throw する。
+- `EntriesOf<T, C>` を公開する（2026-12-19、利用者が決定）。宣言の型 `T` から、course `C` で、どれかの kind が列挙している scene の名前の union を得る。`AuthorizedKinds` の `S` の制約と同じもの。用途は、`unauthorized` の行き先のテーブルの key を「宣言にある開始の scene」に縛ること（prototype-boilerplate と Inspector が、同じ形の型を自前で書いていた）。
 - `AuthorizedKinds<T, C, S>` の `S` は、その course の entry の名前に絞る。entry でない scene、宣言に無い名前、course 違いは、`never` ではなく型エラーにする。scene の名前を変えたとき、黙って「誰も通さない型」になるのを防ぐ（Inspector の指摘、2026-12-18）。
 - `usecaseFrom` の `undefined` は、「名前が無い」と「entry でない」を区別しない。actor を見る前に返るので、entry でない scene（goals、flow の途中の scene）への要求は、誰が送っても、名前が無いときと同じ扱いになる（HTTP なら 404。権限を先に見ていた handler は 401 / 403 を返していた）。区別したいプロダクトは、`usecaseFrom` の前に、自分で `actor.kind` を `authorizations` に照らす。区別して返す形（理由つきの戻り値）は、求めが出たら検討する。
 - テーブルの書き方: object literal で書き、`satisfies Authorizations<XScenes, ActorKind>` を付ける（scene 名と kind を型で絞れる。literal 型も残る）。robustive-harness-ts が構文で読むので、spread、computed key、関数で組み立てた値、別ファイルから import した値にしない。
@@ -421,6 +422,14 @@ DomainRequirements（利用側が宣言）
 - `ScenarioDelegateWrapper` にも足す（D-21 のルール）。手書きの wrapper が落としても、従来の reject になるだけ。
 - Java 版との違い（robustive-java の決定、2026-12-19。実装はまだ）: hook の引数の順（`actor, course, sceneName, scenario`）、結果の印 `unauthorized`、通った scene の並び `[始めようとした scene, goal]` は、こちらと同じ。Java は、delegate の `entry`（値を validation して scene を作る）を、権限の検査より先に呼ぶ。そのため、値が壊れているときは、Java は権限を見ずに `entry` の失敗を返す（こちらは値を見ずに `[X, goal]`）。権限の無い相手のためにも `entry` が走る。hook が無いとき、Java は `Failure(NotAuthorized)` を返して `complete` を呼ぶ（こちらは reject で、呼ばない）。
 - 検証: `test/unauthorized.test.ts`。
+
+### D-25: `ContextFactory` の返り値を、その scene の `Context` に絞る
+
+- 決定: `scenario.<course>.<scene>(values)` の返り値の型を、`Context<Z, Directive>`（全 scene の union）から、`Extract<Context<Z, Directive>, { scene: K; course: C }>`（その scene の 1 つ）にする。1.5.0 から。実行時の値は変えない。`R.<domain>.<usecase>.<course>.<scene>(values)`（`ScenarioFactory`。`Usecase` を返す）は変えない。
+- 経緯: Inspector の要望（2026-12-19、利用者が決定）。frontend が backend へ渡す Context を、引数の型で「この scene だけ」に絞りたい（`Extract<Context<Z>, { scene: "名前" }>` を受ける関数）。union を返すと、作った時点でどの scene かが型から消えるので、Inspector は型の印の付いた別の factory（`entryFactory`）を持っていた。
+- 理由: 返り値は union の 1 つなので、`Context<Z, Directive>` を受ける所（`just`、delegate の `next` の返り値、`unauthorized` の返り値）には、そのまま渡せる。失うものが無く、返り値から `scene`、`course`、associated values が literal 型で読める。
+- 破壊的変更になりうる所: 型注釈の無い変数に、別の scene の Context を入れ直す書き方（`let next = scenario.basics.A(); next = scenario.basics.B();`）は、コンパイルエラーになる。変数に `Context<Z, Directive>` の型注釈を付ける。1.5.0 はほかにも破壊的変更を含むので、ここに入れた。
+- 検証: `test/contextFactory.test-d.ts`。
 
 ## 5. 未決事項
 

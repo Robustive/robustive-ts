@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { AbstractActor, Authorizations, AuthorizedKinds, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, ScenariosWithoutAuthorizations, Scenario, ScenarioDelegateWrapper, Scenes, Usecase, withValues } from "../src/index.js";
+import { AbstractActor, Authorizations, AuthorizedKinds, EntriesOf, Context, empty, IActor, InteractResultType, IScenarioDelegate, Robustive, ScenariosWithoutAuthorizations, Scenario, ScenarioDelegateWrapper, Scenes, Usecase, withValues } from "../src/index.js";
 import { Actor, attachAuthorizations, AttachDirective, AttachRequirements, attachRequirements, AttachScenario, AttachScenes, Kind } from "./authorizationFixtures.js";
 
 /**
@@ -60,6 +60,11 @@ describe("AuthorizedKinds: entry を始められる kind を、宣言の型か�
         expectTypeOf<AuthorizedKinds<Table, "basics", "systemStores">>().toEqualTypeOf<"user">();
         expectTypeOf<AuthorizedKinds<Table, "alternatives", "agentWritesLog">>().toEqualTypeOf<"agent" | "pmo">();
         expectTypeOf<AuthorizedKinds<Table, "alternatives", "pmoReads">>().toEqualTypeOf<"pmo">();
+    });
+
+    it("EntriesOf: その course で、どれかの kind が列挙している scene の名前", () => {
+        expectTypeOf<EntriesOf<Table, "basics">>().toEqualTypeOf<"userAttaches" | "systemStores">();
+        expectTypeOf<EntriesOf<Table, "alternatives">>().toEqualTypeOf<"agentWritesLog" | "pmoReads">();
     });
 
     it("entry でない scene、宣言に無い名前、course 違いは、never にならず型エラーになる", () => {

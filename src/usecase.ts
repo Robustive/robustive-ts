@@ -56,7 +56,11 @@ export type Authorizations<Z extends Scenes, Kind extends string = string> = {
     readonly [K in Kind]?: { readonly [C in EntryCourses]?: EntryScenes<Z, C> };
 };
 
-type EntriesOf<T, C extends EntryCourses> = {
+/**
+ * The entries of the course `C`, the scenes some kind may start at, derived from the type of an `authorizations` table.
+ * Useful to key a table by the scenes a usecase may start at.
+ */
+export type EntriesOf<T, C extends EntryCourses> = {
     [K in keyof T]: T[K] extends { readonly [P in C]: readonly (infer N)[] } ? N : never
 }[keyof T];
 
@@ -139,8 +143,8 @@ type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: Z[C][K] extends Empty
-            ? () => Context<Z, Directive>
-            : (withValues: Z[C][K]) => Context<Z, Directive>
+            ? () => Extract<Context<Z, Directive>, { scene: K; course: C }>
+            : (withValues: Z[C][K]) => Extract<Context<Z, Directive>, { scene: K; course: C }>
     };
 
 /**

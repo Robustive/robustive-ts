@@ -161,6 +161,8 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - [x] prototype-boilerplate（`614cbe8`、2026-12-18）: 18 usecase を全部移して、型検査・lint・build が通り、テストは 1,027 件通過・1 件失敗（権限と関係ない）。赤かった 8 本は通った。指摘を受けて、README と CHANGELOG に、backend の `unauthorized` でも scene の絞り込みが要ること、frontend でも拒否されることを書いた。型と accessor の要望 2 つは、利用者の判断待ち
     - [x] Inspector（`614cbe8`、2026-12-18）: 37 usecase の 175 scene を書き足し、`Nobody` だけ goal・ほかは reject の形が動いた。型検査はエラー 0、テストは 3,126 件中 3,120 件が通過（残り 6 件は Inspector の側の決め待ち）。指摘を受けて、README と SPEC に、API が受ける scene の絞り込みは `usecaseFrom` の前に行うことを書いた。確かめていないのは、ブラウザと起動したサーバーでの動き、`progress`
     - 要望が残っている: 開始の scene の名前を取り出す型の export（prototype-boilerplate。Inspector も同じ用途の型を自前で書いた）。利用者の判断待ち
+  - [x] T-18.11c `EntriesOf` を export し、`ContextFactory` の返り値をその scene の `Context` に絞った（Inspector と prototype-boilerplate の要望、利用者が決定、2026-12-19）→ SPEC D-22、D-25
+  - [ ] T-18.11d `ContextFactory` の型の変更で、利用側（Inspector、prototype-boilerplate、robustive-harness-ts）の型検査が通るかを見てもらう
   - [ ] T-18.12 push、PR、マージ、`v1.5.0` タグ（利用者の指示を待つ）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
