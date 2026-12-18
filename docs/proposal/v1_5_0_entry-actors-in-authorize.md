@@ -333,3 +333,20 @@ Inspector の今のコードを grep と読みで確かめた上での回答。p
 - kind の全一覧（`ActorKind` の union）を、robustive-harness-ts が読める場所に置く必要がある（7.1 の問 4）。置き場所は未定。
 
 実装で確かめること（6 節の未検証の項目）: `Authorizations` 型で scene 名を絞れるか／`IActor<User, Kind>` が既存の型と整合するか／required を `ConsistentRequirements` で検査できるか。型が成り立たなければ、形を見直してユーザーに確認する。
+
+## 9. robustive-java の見立て（2026-12-18 受領。Java は `0f9a762`、proposal は `10979c5`）
+
+コードを読んだ上での見立てで、決定ではない。Java の公開の型を変えるかは、先方のユーザーが決める。**TS の形を止める問題は見つかっていない。**
+
+| 問 | 回答 |
+|---|---|
+| 1. 権限の拒否を goal で終えられるか | 応えられる見込み。`ScenarioDelegate` に `default Context<S, D> unauthorized(String course, String sceneName, Actor actor, Scenario<S, D> scenario) { return null; }` を足す案。goal を返したら印つきの `Success` で `complete` を呼ぶ。hook が名前だけを受け取る形は Java に合う |
+| 2. `authorizations` と `kind` | 受け取る形に困る所は無い（`{ authenticatedUser: {} }` も表せる）。置き場は 2 案: (i) ライブラリの `Actor` に `String kind()` を足す（TS と同じ）、(ii) ライブラリは kind を知らず、生成物の `authorize` がテーブルを引く。Java は kind を文字列の型で絞れないので、(ii) 寄り。どちらでも動きは TS と同じにできる |
+| 3. entry のチェックの場所 | 生成物の `R` の `usecaseFrom` は domain と usecase だけで振り分け、course と scene は実行時に delegate の `entry` が確かめる（知らない名前は `Failure(NoSuchScene)`）。entry でない scene は、今でも外から始められない。TS との違いは「作る時点の `undefined`」ではなく「実行時の failure」になること |
+| 4. 名前と意味 | `unauthorized`、`authorizations`、`kind`、結果の印は、そのまま揃えられる |
+
+**TS と揃えられない点が 1 つ: `performedScenario` が `[X, Y]` にならない場合がある。** Java の scene は型の付いた record で、外から来た生の値からは、delegate の `entry` が validation したあとにしか作れない。`authorize` は `entry` の前なので、entry から始めて拒否された時点では、X の名前はあっても X の `Context` が無い。先方の勧めは、並びを `[Y]` だけにし、始めようとした名前を結果とは別に持つ形（`entry` を先に呼ぶ形は、権限の無い相手に validation が先に走るので勧めない）。型の付いた factory から始めたときは `[X, Y]` にできる。
+
+- TS 側で書くこと: 「`performedScenario` は `[始めようとした scene, goal]`」と約束するとき、Java で entry から始めた場合は別、と添える。
+- robustive-harness-ts に確かめること（先方から）: Java で、並びが `[Y]`（＋始めの名前）でも check が通る形にできるか。
+- hook が無いときの違い（TS は reject して `complete` を呼ばない、Java は `Failure(NotAuthorized)` で `complete` を呼ぶ）は、今のまま残る。
