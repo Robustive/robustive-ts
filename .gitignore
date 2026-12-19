@@ -8,3 +8,6 @@ yarn-error.log
 # ビルド生成物（→ docs/SPEC.md D-3）。publish 直前に prepack が生成する
 /dist
 /types
+
+# 利用側がローカルで試すための `yarn pack` の出力
+/*.tgz

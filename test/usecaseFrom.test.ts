@@ -43,7 +43,8 @@ describe("usecaseFrom: 名前が宣言にあるとき", () => {
 
     it("コースが違えば同じシーン名でも別のものとして引く", () => {
         expect(R.usecaseFrom("authentication", "signIn", "basics", "confirm")?.course).toBe("basics");
-        expect(R.usecaseFrom("authentication", "signIn", "goals", "confirm")?.course).toBe("goals");
+        // goals の confirm は宣言にあるが、entry ではないので作らない（→ docs/SPEC.md D-22）
+        expect(R.usecaseFrom("authentication", "signIn", "goals", "confirm")).toBeUndefined();
         expect(R.usecaseFrom("authentication", "signIn", "goals", "userInputs")).toBeUndefined();
     });
 });

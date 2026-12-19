@@ -1,4 +1,4 @@
-import { AbstractActor, empty, IScenarioDelegate, Scenario, Scenes, withValues } from "../src/index.js";
+import { AbstractActor, Authorizations, empty, IScenarioDelegate, Scenario, Scenes, withValues } from "../src/index.js";
 
 /**
  * テスト用のユースケース定義。値で書き、型は typeof で導く（→ docs/SPEC.md D-17）。
@@ -20,6 +20,18 @@ export const SignInScenes = {
 } satisfies Scenes;
 export type SignInScenes = typeof SignInScenes;
 
+/** テストのアクターの kind。guest は、どのシナリオの authorizations にも載せない。 */
+export type ActorKind = "user" | "guest";
+
+/**
+ * だれが、どの entry から始められるか（→ docs/SPEC.md D-22）。
+ * 既存のテストが basics のどのシーンからも始めるので、user には basics を全部開けてある。
+ * entry の検査そのものは test/authorizations.test.ts が、専用の定義で見る。
+ */
+export const signInAuthorizations = {
+    user: { basics: ["userInputs", "validate", "confirm"] }
+} satisfies Authorizations<SignInScenes, ActorKind>;
+
 /** complete が呼ばれた順に InteractResult の type を積む。テストごとに clear すること。 */
 export const completionLog: string[] = [];
 
@@ -27,6 +39,7 @@ const allow: IScenarioDelegate<SignInScenes>["authorize"] = () => true;
 
 export class SignInScenario extends Scenario<SignInScenes> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = signInAuthorizations;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -55,6 +68,7 @@ export class SignInScenario extends Scenario<SignInScenes> {
  */
 export class NoAuthorizeScenario extends Scenario<SignInScenes> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = signInAuthorizations;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -75,6 +89,7 @@ export class AuthorizedSignInScenario extends SignInScenario {
 /** next が失敗するシナリオ。InteractResult の failure 側を作るために使う。 */
 export class FailingScenario extends Scenario<SignInScenes> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = signInAuthorizations;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -91,6 +106,7 @@ export type SuspendDirective = "suspend" | null;
 
 export class SuspendableScenario extends Scenario<SignInScenes, SuspendDirective> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = signInAuthorizations;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -110,10 +126,13 @@ export class SuspendableScenario extends Scenario<SignInScenes, SuspendDirective
     }
 }
 
-export class User extends AbstractActor<{ name: string }> {
-    isAuthorizedTo(): boolean {
-        return true;
-    }
+export class User extends AbstractActor<{ name: string }, ActorKind> {
+    readonly kind = "user";
+}
+
+/** どのシナリオの authorizations にも kind が載っていないアクター。 */
+export class Guest extends AbstractActor<{ name: string }, ActorKind> {
+    readonly kind = "guest";
 }
 
 export const requirements = {

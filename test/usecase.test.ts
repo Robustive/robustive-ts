@@ -136,7 +136,7 @@ describe("authorize", () => {
     it("Scenario#authorize を直接呼んでも、未実装なら true を返す", () => {
         const scenario = new NoAuthorizeScenario("authentication", "noAuthorize", "id");
 
-        expect(scenario.authorize(alice(), "authentication", "noAuthorize")).toBe(true);
+        expect(scenario.authorize(alice(), "authentication", "noAuthorize", "basics", "userInputs")).toBe(true);
     });
 });
 
