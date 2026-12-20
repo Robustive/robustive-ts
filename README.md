@@ -323,6 +323,10 @@ const result = await usecase.interactedBy(actor, async (recursive) => {
 });
 ```
 
+The wrapper must call `recursive` exactly once. If it returns without calling it, `interactedBy` rejects; a second call of `recursive` rejects without running the scenario again.
+
+A usecase runs to its end once. After `interactedBy` has ended at a goal (or at a directive), calling `interactedBy` on the same usecase again rejects: create a new usecase to run it again. A run that failed on the way can be continued from where it stopped.
+
 ### Type guards
 
 `Robustive` generates a type guard per domain and usecase, which narrows a `Scenario` to the one declared in the requirements.

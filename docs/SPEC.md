@@ -38,6 +38,8 @@
 | R-16 | `usecaseFrom` は、entry として宣言された（どれかの kind が列挙している）scene だけを作る（→ D-22） | 必須 |
 | R-17 | delegate の `authorize` に、始めようとした course と scene を渡す（→ D-23） | 必須 |
 | R-18 | 権限で拒否された実行を、delegate の `unauthorized` が返す goal で終えられる（→ D-24） | 任意 |
+| R-19 | `interactedBy` の `recursiveWrapper` が `recursive` をちょうど 1 回呼ばなければ、reject する（→ D-26） | 必須 |
+| R-20 | 実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら、reject する（→ D-27） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
@@ -430,6 +432,33 @@ DomainRequirements（利用側が宣言）
 - 理由: 返り値は union の 1 つなので、`Context<Z, Directive>` を受ける所（`just`、delegate の `next` の返り値、`unauthorized` の返り値）には、そのまま渡せる。失うものが無く、返り値から `scene`、`course`、associated values が literal 型で読める。
 - 破壊的変更になりうる所: 型注釈の無い変数に、別の scene の Context を入れ直す書き方（`let next = scenario.basics.A(); next = scenario.basics.B();`）は、コンパイルエラーになる。変数に `Context<Z, Directive>` の型注釈を付ける。1.5.0 はほかにも破壊的変更を含むので、ここに入れた。
 - 検証: `test/contextFactory.test-d.ts`。
+
+### D-26: `recursiveWrapper` は `recursive` をちょうど 1 回呼ぶ
+
+- 決定: `usecase.interactedBy(actor, recursiveWrapper)` で、`recursiveWrapper` が、渡された `recursive` を 1 回も呼ばずに戻ったとき、2 回以上呼んだとき、`interactedBy` の返す Promise を reject する。1.5.0 から。
+  - 2 回目以降の `recursive()` は、scenario を実行せず、その場で reject した Promise を返す。`recursiveWrapper` の中で失敗になるので、wrapper の後始末（transaction の rollback など）を通る。
+  - 1 回も呼ばなかった場合は、`recursiveWrapper` の Promise が resolve したあとに reject する。`complete` は呼ばない。
+  - どちらも、failure の結果（`InteractResult` の failure）ではなく、`Error` の reject で出す。プロダクトの振る舞いの失敗ではなく、呼ぶ側の書き間違いなので。専用の error class は作らない。
+  - `recursiveWrapper` が、`recursive` の結果とは別のものを返すことは、止めない。`recursiveWrapper` を渡さない呼び方と、`progress` には関係しない。
+- 経緯: robustive-java からの依頼（`robustive-java/docs/handoff/to-robustive-ts-recursive-wrapper-once.md`、Java の SPEC D-46。2026-12-21、利用者が決定）。それまでは `recursiveWrapper(execRecursion)` とそのまま渡していた。呼ばなければ、権限の検査だけ通って何も実行されず、`complete` も呼ばれないまま、wrapper の返したものが結果になった。2 回呼ぶと、scenario が 2 回走り、`complete` が 2 回呼ばれ、通った scene の配列を 2 つの実行が共有した。どちらも、正しく使える形が無い。
+- 見つけられないもの: `recursive()` を呼んだが、待たずに戻る書き方。
+- 利用側への影響（2026-12-21 に読んだ範囲）: Inspector は `transaction.runWithAutoClose(where, recursive)` に渡す形で、必ず 1 回呼ぶ。prototype-boilerplate は `recursiveWrapper` を使っていない。
+- 検証: `test/interactedByGuards.test.ts`。
+
+### D-27: 実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら reject する
+
+- 決定: 実行して、終わりの scene（`course === "goals"`、または truthy な `directive` 付き。→ D-7）に着いた `Usecase` に、もう一度 `interactedBy` を呼んだら、Promise を reject する。1.5.0 から。
+  - 「終わった」のは、`interactedBy` が success で終えたとき（`unauthorized` の goal で終えたときを含む。→ D-24）と、`progress` が終わりの scene に着いたとき。`Usecase` ごとに印を持つ。
+  - **作ったばかりで、まだ実行していない `Usecase` は、今の context が終わりの scene でも、「終わった」とは扱わない。**「今の context が終わりの scene か」だけでは判定しない。開始の context に truthy な directive が付いている `Usecase` は、1 回は実行できる（1 歩も進まずに success。→ D-7）。開始の scene が goals の `Usecase` は、この判定を通って権限の検査に進み、そこで拒否される（goals は誰も列挙できない。→ D-22）。
+  - 途中で失敗したもの（failure の結果。終わりの scene に着いていない）は、今までどおり、着いた所から続けられる。
+  - 判定は、権限の検査より先。`complete` も `recursiveWrapper` も `unauthorized` も呼ばない。failure の結果ではなく、`Error` の reject で出す（D-26 と同じ理由）。
+  - `progress` の動きは変えない（終わりの scene で呼べば、今までどおり delegate の `next` を呼ぶ）。`progress` が終わりでない scene へ進んだら、印は外れる（directive で止まったあと、`progress` で 1 歩進めてから `interactedBy` で続ける、という使い方を止めない）。`currentContext` への代入は、印を変えない。
+  - 始めから実行し直したいときは、`Usecase` を作り直す。
+- 経緯: robustive-java からの依頼（`robustive-java/docs/handoff/to-robustive-ts-finished-usecase.md`、Java の SPEC D-47。2026-12-21、利用者が決定）。それまでは、2 回目の `interactedBy` は、終わりの scene から始まって、すぐ success（`performedScenario` はその scene 1 つ）を返し、`complete` がもう一度呼ばれた。
+- directive で止まったものも「終わった」とする理由: directive は中断の意味も持つ（D-7）が、context に directive が付いたままなので、`interactedBy` を呼び直しても、もともと 1 歩も進まずに終わるだけだった。再開の手段を奪わない。
+- Java 版との違い: Java は、終わりの scene での `progress` を `IllegalStateException` にする（Java の D-42）。こちらは `progress` を変えていない。
+- 利用側への影響（2026-12-21 に読んだ範囲）: Inspector と prototype-boilerplate の、テスト以外で `interactedBy` を呼ぶ所は、作った `Usecase` を 1 回実行する形。frontend の `trigger` に、同じ `Usecase` を 2 回渡す呼び出しが無いかは、確かめていない。
+- 検証: `test/interactedByGuards.test.ts`。
 
 ## 5. 未決事項
 

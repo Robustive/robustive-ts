@@ -478,6 +478,9 @@ const generateId = (length: number) => {
 const currentContextStore = new WeakMap<object, NOCARE>();
 // Usecases that have left the scene they were created at. Entries are only checked at that scene (see docs/SPEC.md D-22).
 const progressedStore = new WeakSet<object>();
+// Usecases that have been run to an end (a goal, or a truthy directive). They cannot be run again (see docs/SPEC.md D-27).
+const finishedStore = new WeakSet<object>();
+const isEnd = (context: { course?: unknown; directive?: unknown }): boolean => context.course === "goals" || !!context.directive;
 
 /**
  * Asks the delegate where a refused run ends (see docs/SPEC.md D-24).
@@ -544,6 +547,7 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                 .then(goal => {
                     this.currentContext = goal;
                     progressedStore.add(this);
+                    finishedStore.add(this);
                     return goal;
                 });
         }
@@ -551,6 +555,7 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
             .then(nextScene => {
                 this.currentContext = nextScene;
                 progressedStore.add(this);
+                if (isEnd(nextScene)) { finishedStore.add(this); } else { finishedStore.delete(this); }
                 return nextScene;
             });
     }
@@ -572,6 +577,10 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
         actor: A,
         recursiveWrapper?: (recursive: () => Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>>) => Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>>
     ): Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>> {
+        if (finishedStore.has(this)) {
+            // Before the authorization: nothing of a finished usecase runs again (see docs/SPEC.md D-27).
+            return Promise.reject(new Error(`The usecase "${ String(this._domain) }.${ String(this._usecase) }" (${ this.id }) has already been run to its end. Create a new one to run it again.`));
+        }
         const startAt = new Date();
         const InteractResult = new InteractResultFactory<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>();
 
@@ -610,6 +619,7 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                     });
                     this.currentContext = goal;
                     progressedStore.add(this);
+                    finishedStore.add(this);
                     this._scenario.complete(result);
                     return result;
                 });
@@ -631,6 +641,7 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                     , performedScenario
                     , lastSceneContext
                 });
+                finishedStore.add(this);
                 if (this._scenario.complete) { this._scenario.complete(result); }
                 return result;
             })
@@ -655,7 +666,17 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                 return result;
             });
         if (recursiveWrapper) {
-            return recursiveWrapper(execRecursion);
+            // The wrapper must call recursive exactly once (see docs/SPEC.md D-26).
+            let called = false;
+            const once = () => {
+                if (called) { return Promise.reject(new Error("recursive was called more than once by recursiveWrapper.")); }
+                called = true;
+                return execRecursion();
+            };
+            return recursiveWrapper(once).then((result) => {
+                if (!called) { throw new Error("recursive was not called by recursiveWrapper."); }
+                return result;
+            });
         } else {
             return execRecursion();
         }
