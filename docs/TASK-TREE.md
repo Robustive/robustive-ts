@@ -167,7 +167,10 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - prototype-boilerplate: `tsc -b --force` エラー 0、テストは 1,035 件通過・1 件失敗（前からの、権限と関係ない 1 本）
     - robustive-harness-ts: ツールの作るコードに新しい型エラー 0。分岐の書き方（`if`、三項演算子）も通った
   - [x] T-18.11e robustive-java の依頼 2 つを入れた（利用者が決定、2026-12-21）: `recursiveWrapper` は `recursive` をちょうど 1 回呼ぶ（D-26）／実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら reject（D-27）
-  - [ ] T-18.11f D-26・D-27 を入れた tarball を、Inspector、prototype-boilerplate、robustive-harness-ts に確かめてもらう。**3 者の結果がそろってから push する**（利用者の指示、2026-12-21。手元には SPEC の「Java 版との違い」の修正 `dc1dd81` もある）
+  - [x] T-18.11f D-26・D-27 を入れた tarball（`ebc0afc`）を、3 者に確かめてもらった（2026-12-21）。当たる所は無かった。結果がそろったので、PR #9 へ push した
+    - Inspector: 型検査・lint エラー 0、テスト 3,154 件が全部通過。確かめていないのは、ブラウザと起動したサーバーでの動き、画面（`.vue`）が同じ Usecase を取っておいて 2 回 `trigger` に渡す所が無いか
+    - prototype-boilerplate: 型検査エラー 0、テストは 1,040 件通過・1 件失敗（前からの、無関係の 1 本）。`trigger` を呼ぶ所は、どれもその場で Usecase を作っている
+    - robustive-harness-ts: ツールの作るコードには当たらない（読んで確認。実行はしていない）
   - [ ] T-18.12 マージ、`v1.5.0` タグ（利用者の指示を待つ。PR は #9、2026-12-19 に作成）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
