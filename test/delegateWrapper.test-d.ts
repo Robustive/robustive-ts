@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { DelegateProvider, DomainRequirements, empty, IActor, InferDirective, InferScenes, InteractResult, IScenarioDelegate, NOCARE, Robustive, Scenario, ScenarioDelegateWrapper, Scenes, withValues } from "../src/index.js";
+import { Authorizations, DelegateProvider, DomainRequirements, empty, IActor, InferDirective, InferScenes, InteractResult, IScenarioDelegate, NOCARE, Robustive, Scenario, ScenarioDelegateWrapper, Scenes, withValues } from "../src/index.js";
 
 /**
  * 委譲を包む土台のクラスの型（→ docs/SPEC.md D-21）。
@@ -20,9 +20,11 @@ type ResponseDirective = { case: "responseWith"; statusCode: number };
 
 class ListScenario extends Scenario<ListScenes, ResponseDirective> {
     static readonly scenes = ListScenes;
+    static readonly authorizations = { user: { basics: ["open"] } } satisfies Authorizations<ListScenes>;
 }
 class PingScenario extends Scenario<typeof PingScenes> {
     static readonly scenes = PingScenes;
+    static readonly authorizations = { user: { basics: ["start"] } } satisfies Authorizations<typeof PingScenes>;
 }
 const mixed = { messaging: { list: ListScenario }, health: { ping: PingScenario } };
 type Mixed = typeof mixed;
@@ -76,6 +78,6 @@ describe("ScenarioDelegateWrapper の型", () => {
     });
 
     it("中の委譲には、継いだ側から触れない", () => {
-        expectTypeOf<keyof ScenarioDelegateWrapper<Scenes>>().toEqualTypeOf<"next" | "authorize" | "complete">();
+        expectTypeOf<keyof ScenarioDelegateWrapper<Scenes>>().toEqualTypeOf<"next" | "authorize" | "unauthorized" | "complete">();
     });
 });

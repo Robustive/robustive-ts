@@ -67,17 +67,23 @@ const SignInScenes = {
 type SignInScenes = typeof SignInScenes;
 ```
 
-Extend the `Scenario` class for each usecase, expose the scenes as `static readonly scenes`, and give it a delegate. The delegate's `next` decides which scene comes after the current one. The factories read `static scenes` to validate scene names: accessing a scene that is not declared throws `UnknownScene`.
+Extend the `Scenario` class for each usecase, expose the scenes as `static readonly scenes`, declare who may start it as `static readonly authorizations`, and give it a delegate. The delegate's `next` decides which scene comes after the current one. The factories read `static scenes` to validate scene names: accessing a scene that is not declared throws `UnknownScene`.
 
 If the scene behavior is a process performed by the system, define it as a private method of the scenario class. If the scene has an Entity Object, use that as arguments.
 
 The return value should be a Promise that returns the Context of the next scene. `this.basics`, `this.alternatives` and `this.goals` build the context of a scene in that course, and `this.just` resolves it as the next scene.
 
 ```typescript
-import { Context, Scenario } from "@robustive/robustive-ts";
+import { Authorizations, Context, Scenario } from "@robustive/robustive-ts";
+
+type ActorKind = "nobody" | "authenticatedUser";
 
 class SignInScenario extends Scenario<SignInScenes> {
     static readonly scenes = SignInScenes;
+    // Only an actor of kind "nobody" may perform this usecase, starting at userStartsSignInProcess.
+    static readonly authorizations = {
+        nobody: { basics: ["userStartsSignInProcess"] }
+    } satisfies Authorizations<SignInScenes, ActorKind>;
 
     constructor(domain: string, usecase: string, id: string) {
         super(domain, usecase, id);
@@ -98,7 +104,7 @@ class SignInScenario extends Scenario<SignInScenes> {
                 }
             }
 
-            // Optional. Without it, anyone may perform this usecase.
+            // Optional. An additional check on top of the authorizations above: both must pass.
             , authorize: (actor) => actor.user === null
         };
     }
@@ -120,14 +126,15 @@ class SignInScenario extends Scenario<SignInScenes> {
 }
 ```
 
-`Scenario` provides these helpers, and `IScenarioDelegate` takes these three methods:
+`Scenario` provides these helpers, and `IScenarioDelegate` takes these four methods:
 
 item        | kind     | implement            | description
 ------------|----------|----------------------|---------------------------------------------
 just        | method   | provided             | resolves the given context as the next scene.
 withDirective | method | provided             | resolves the next scene with a directive attached, which stops the recursion.
 next        | delegate | required             | a definition of the scenario branch.
-authorize   | delegate | optional             | decides whether the actor may perform the usecase. A scenario that leaves it out imposes no authorization. Returning `false` rejects with `ActorNotAuthorizedToInteractIn`.
+authorize   | delegate | optional             | an additional check on top of `static authorizations`, given the actor, the domain, the usecase, and the course and the scene about to be performed. Returning `false` refuses the actor.
+unauthorized | delegate | optional            | where a refused run ends. See "Authorize actors" below.
 complete    | delegate | optional             | a termination process called when the usecase ends, both normally and abnormally.
 
 In the end, describe domains and usecases and declare requirements like this.
@@ -156,6 +163,8 @@ const requirements = {
 type Requirements = typeof requirements;
 const U = new Robustive<Requirements>(requirements);
 ```
+
+`new Robustive(requirements)` is where the compiler checks every scenario. Classes without `static authorizations` are reported on this line, as missing properties named `"static authorizations is missing in <domain>.<usecase>"` (the first few, and how many more; `ScenariosWithoutAuthorizations<Requirements>` is the full list). A table that names a scene missing from `static scenes` is reported here too, unless `satisfies Authorizations<...>` has already caught it at the class.
 
 ### Perform a Usecase
 
@@ -200,15 +209,13 @@ A successful result also carries `id`, `actor`, `domain`, `usecase`, `startAt`, 
 
 ### Start performing a Usecase
 
-An actor implements `IActor`, or extends `AbstractActor`.
+An actor implements `IActor`, or extends `AbstractActor`. It has a `kind`, which the `static authorizations` of a scenario refer to.
 
 ```typescript
 import { AbstractActor } from "@robustive/robustive-ts";
 
-class Nobody extends AbstractActor<UserProperties> {
-    isAuthorizedTo(): boolean {
-        return true;
-    }
+class Nobody extends AbstractActor<UserProperties, ActorKind> {
+    readonly kind = "nobody";
 }
 
 const usecase = U.authentication
@@ -226,6 +233,50 @@ To advance one scene at a time instead of running to completion, use `progress`:
 ```typescript
 const next = await usecase.progress(new Nobody());
 ```
+
+### Authorize actors
+
+`static authorizations` declares, for each kind of actor, the scenes that kind may start the usecase at. Those scenes are the *entries* of the usecase. List every scene a usecase starts at: the ones a user triggers on the frontend, the ones the backend receives, and the ones started inside the server.
+
+```typescript
+static readonly authorizations = {
+    authenticatedUser: { basics: ["userAttachesFile", "serviceStoresAttachment"] }
+    , agent: { alternatives: ["agentWritesWorklog"] }
+    , pmo: { alternatives: ["agentWritesWorklog"] }
+} satisfies Authorizations<AttachFileScenes, ActorKind>;
+```
+
+Before a usecase runs, robustive-ts checks the actor against it:
+
+- An actor whose `kind` is not a key is refused.
+- The scene the usecase starts at must be listed by the kind of the actor. This applies however the usecase was created: by `usecaseFrom`, and by `U.domain.usecase.course.scene(values)` as well. A scene no kind lists cannot be started by anyone, so a forgotten entry fails closed. A kind with nothing listed (`nobody: {}`) cannot start anything, the same as a kind that is not a key.
+- A scene reached in the middle of a flow is not subject to this second check: an agent that starts at its own entry may pass through a scene only users may start at.
+- `authorize` of the delegate, if any, must pass as well. It cannot overrule a refusal by the declaration.
+
+`interactedBy` checks once, before the first scene. `progress` checks on every step.
+
+A refused run rejects with `ActorNotAuthorizedToInteractIn`, without performing any scene. To end it at a goal of the scenario instead, give the delegate `unauthorized`. It receives the actor and the names of the course and the scene the actor tried to start, and returns the goal, or `undefined` to reject as before:
+
+```typescript
+this.delegate = {
+    next: (to) => { /* ... */ }
+    , unauthorized: (actor, course, scene, scenario) => actor.kind === "nobody"
+        ? scenario.just(scenario.goals.servicePresentsSignInView())
+        : undefined
+};
+```
+
+Then `interactedBy` resolves a `success` whose `performedScenario` is the scene the actor tried to start followed by the goal, with `unauthorized: true`, and `complete` is called. Returning a scene that is not in `goals` rejects, so a refused actor never gets into the scenario.
+
+Keep in mind:
+
+- robustive-ts trusts `actor.kind`. Create actors only in your own code, never from a request body.
+- The check runs wherever the usecase runs, on the frontend too. If an actor who is not signed in should be able to start a scene on the frontend, list that scene for its kind. If the run should end at a goal instead (a sign-in view), leave it unlisted and give the frontend delegate `unauthorized`: the run then ends there, without a request to the backend.
+- Write `authorizations` as an object literal with `satisfies Authorizations<...>`. The scene names and the kinds are then type-checked, and tools can read the table from the source.
+- The values of the scene the actor tried to start are not given to `unauthorized`: they have not been validated. They are still in `performedScenario`.
+- The kinds that may start at an entry can be derived for typing its handler: `AuthorizedKinds<typeof AttachFileScenario.authorizations, "alternatives", "agentWritesWorklog">` is `"agent" | "pmo"`. A scene that is not an entry of that course does not compile. `EntriesOf<typeof AttachFileScenario.authorizations, "basics">` is the union of the entries of a course, to key a table of goals for `unauthorized` by them.
+- To read the tables of several scenarios in one loop (in a test, or a tool), type them as `Authorizations<Scenes>`: the table of any scenario is assignable to it, with kinds and scene names as plain strings.
+- If you wrap a delegate by hand and call `authorize` yourself, pass all five arguments. In your own `authorize`, return `false` when `course` or `scene` is `undefined`.
 
 ### Stop before a goal: directives
 
@@ -272,6 +323,10 @@ const result = await usecase.interactedBy(actor, async (recursive) => {
 });
 ```
 
+The wrapper must call `recursive` exactly once. If it returns without calling it, `interactedBy` rejects; a second call of `recursive` rejects without running the scenario again.
+
+A usecase runs to its end once. After `interactedBy` has ended at a goal (or at a directive), calling `interactedBy` on the same usecase again rejects: create a new usecase to run it again. A run that failed on the way can be continued from where it stopped.
+
 ### Type guards
 
 `Robustive` generates a type guard per domain and usecase, which narrows a `Scenario` to the one declared in the requirements.
@@ -286,7 +341,7 @@ The generated `keys` let you refer to names without repeating string literals: `
 
 ### Create a Usecase from names known only at runtime
 
-A backend handler receives the domain, usecase, course and scene as strings, and the associated values as an unchecked body. `usecaseFrom` creates the same `Usecase` as `U.domain.usecase.course.scene(values, id)` from them. It returns `undefined`, instead of throwing, unless all four names are declared.
+A backend handler receives the domain, usecase, course and scene as strings, and the associated values as an unchecked body. `usecaseFrom` creates the same `Usecase` as `U.domain.usecase.course.scene(values, id)` from them. It returns `undefined`, instead of throwing, unless all four names are declared and the scene is an entry in `static authorizations`. Scenes in `goals` are never entries.
 
 ```typescript
 declare const path: string;   // "authentication/signIn/basics/userStartsSignInProcess"
@@ -310,17 +365,18 @@ const found = U.usecaseFrom(domain, usecase, course, scene, body, undefined
 
 Here `delegates` is a table of your own, typed as `{ [D in keyof Requirements]: { [U in keyof Requirements[D]]: () => IScenarioDelegate<InferScenes<Requirements, D, U>, InferDirective<Requirements, D, U>> } }`.
 
-The function is called only after all four names have been checked and the usecase has been created, once, with the declared domain and usecase. If any name is not declared, `usecaseFrom` returns `undefined` without calling it. This order is guaranteed, so the function can look up your table with the names as they are, even when they come from a request path.
+The function is called only after all four names have been checked, the scene has been found to be an entry, and the usecase has been created, once, with the declared domain and usecase. Otherwise `usecaseFrom` returns `undefined` without calling it. This order is guaranteed, so the function can look up your table with the names as they are, even when they come from a request path.
 
-`usecaseFrom` only checks the names. The rest is up to you:
+`usecaseFrom` only checks the names and that the scene is an entry. The rest is up to you:
 
+- `undefined` means either that a name is not declared or that the scene is not an entry (no kind lists it), and the actor has not been looked at yet. So a request for a scene in `goals`, or for one that only appears in the middle of a flow, gets the same answer as one for an unknown name (typically 404), whoever sends it.
+- **Entries include the scenes your frontend starts at.** `usecaseFrom` creates those too. Which scenes your API accepts is yours to decide: keep a table of them and look the scene up before calling `usecaseFrom`. Looking it up later, in `next`, is too late to answer first: the actor is authorized before `next` runs, so a refused actor gets the refusal (or the goal of `unauthorized`) where you meant to say the scene does not exist. Do the same in `unauthorized` on the backend: it is called with the name of whatever scene the request tried to start, so return a goal only for a scene your API accepts, and `undefined` otherwise. A request that names a frontend scene then gets a plain rejection, not the goal meant for the frontend.
 - **Drop `directive` from untrusted values before passing them.** The values are copied into the first context as they are, and a truthy `directive` there ends the run before the first scene.
-- Decide whether the scene may be started from outside. Any declared scene is accepted, including those in `goals`.
 - Validate the associated values in `next`. The first context is typed as a `Context`, but it holds whatever was passed.
 
 ### Wrap a delegate
 
-To add the same step to every usecase, such as logging on completion, extend `ScenarioDelegateWrapper` and override only the method you add to. It forwards `next`, `authorize` and `complete` to the delegate it wraps:
+To add the same step to every usecase, such as logging on completion, extend `ScenarioDelegateWrapper` and override only the method you add to. It forwards `next`, `authorize`, `unauthorized` and `complete` to the delegate it wraps:
 
 ```typescript
 class Logging<Z extends Scenes, Directive> extends ScenarioDelegateWrapper<Z, Directive> {
@@ -334,7 +390,7 @@ const logged: DelegateProvider<Requirements> = (domain, usecase) => new Logging(
 const foundWithLogging = U.usecaseFrom(domain, usecase, course, scene, body, undefined, logged);
 ```
 
-Do not wrap by hand with `{ ...inner, complete }`. The spread drops the methods of a delegate written as a class, and a delegate without `authorize` authorizes everyone.
+Do not wrap by hand with `{ ...inner, complete }`. The spread drops the methods of a delegate written as a class, so its `authorize` would silently stop being called.
 
 ### SwiftEnum
 

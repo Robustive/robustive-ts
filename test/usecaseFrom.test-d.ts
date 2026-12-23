@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { AllUsecasesOverDomain, Context, DelegateProvider, empty, InferDirective, InferScenes, IScenarioDelegate, Robustive, Scenario, Scenes, StringKeyof, UsecaseFrom, withValues } from "../src/index.js";
-import { Requirements, requirements, SignInScenario, SignInScenes, User } from "./fixtures.js";
+import { Authorizations, AllUsecasesOverDomain, Context, DelegateProvider, empty, InferDirective, InferScenes, IScenarioDelegate, Robustive, Scenario, Scenes, StringKeyof, UsecaseFrom, withValues } from "../src/index.js";
+import { Requirements, requirements, SignInScenario, SignInScenes, User, signInAuthorizations } from "./fixtures.js";
 
 /** usecaseFrom の型（→ docs/SPEC.md D-18）。名前は string、associated values は unknown で受ける。 */
 const R = new Robustive<Requirements>(requirements);
@@ -40,10 +40,12 @@ type ResponseDirective = { case: "responseWith"; statusCode: number } | { case: 
 
 class ListScenario extends Scenario<ListScenes, ResponseDirective> {
     static readonly scenes = ListScenes;
+    static readonly authorizations = { user: { basics: ["open"] } } satisfies Authorizations<ListScenes>;
 }
 
 class RespondingSignInScenario extends Scenario<SignInScenes, ResponseDirective> {
     static readonly scenes = SignInScenes;
+    static readonly authorizations = signInAuthorizations;
 }
 
 const mixed = {

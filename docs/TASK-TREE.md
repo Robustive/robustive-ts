@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-12-16
+最終更新: 2026-12-21
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-なし。v1.4.0（`ScenarioDelegateWrapper`）を 2026-12-16 に公開した。次の候補は T-12（Proxy を plain object に置き換える）と、利用側（prototype-boilerplate、Inspector）の 1.3.0 以降への移行（手順は `docs/handoff/usecase-from.md`。このリポジトリの作業ではない）
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も、そのあと入れた型の変更（T-18.11c）の確認（T-18.11d）も、3 者とも済んだ。push・PR・タグ（T-18.12）は、利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -138,6 +138,40 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-17.8 PR #8 を作り、利用者がマージ（2026-12-16）。利用者の指示で、master（`2bd1e7b`）に `v1.4.0` タグを打って push
   - [x] T-17.9 公開を確認: publish ワークフローは全ステップ成功。npm の `versions` は 1.2.0 / 1.3.0 / 1.4.0、`latest` は 1.4.0。GitHub Release `v1.4.0` が自動で作られ Latest になった
   - [x] T-17.10 robustive-java のセッションへ、返事（`docs/handoff/scenario-delegate-wrapper.md`）の場所と要点を知らせた（2026-12-16、利用者の指示）
+- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**実装済み（ブランチ `feature/authorizations`）。未公開。利用側のローカルでの確認待ち**
+  - [x] T-18.1 2 つの提案を読み、Inspector の 5 問に回答（2026-12-18）
+  - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/proposal/v1_5_0_entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
+  - [x] T-18.3 Inspector と robustive-harness-ts の回答を受け取り、proposal の 7 節に記録（2026-12-18）
+  - [x] T-18.4 未決事項を決定（利用者、2026-12-18）: Step 1 と Step 2 を両方 1.5.0／`static authorizations` は required／`isAuthorizedTo` は消す／結果の印は `unauthorized: true`。proposal の 8 節
+  - [x] T-18.5 robustive-java にも問い合わせ、TS の形を止める問題が無いことを確認（proposal の 9 節）
+  - [x] T-18.6 SPEC に R-15〜R-18、D-22（kind と `static authorizations`）、D-23（`authorize` の引数）、D-24（`unauthorized` hook）を書いた
+  - [x] T-18.7 実装: `src/actor.ts`（`kind` を足し、`isAuthorizedTo` を消した）、`src/usecase.ts`（`Authorizations` / `AuthorizedKinds`、宣言による検査、`authorize` の 5 引数、`unauthorized` hook、`usecaseFrom` の entry 検査、`success` の `unauthorized: true`）
+  - [x] T-18.8 テスト: `test/authorizations.test.ts`、`test/unauthorized.test.ts`、`test/authorizations.test-d.ts` を追加。既存の fixture とテストを `kind` と `static authorizations` に合わせた。実装を 1 か所ずつ壊して（kind を見ない／entry の列挙を見ない／途中の scene にも entry の検査を当てる／`usecaseFrom` が entry 以外も作る／goals 以外の行き先を通す／delegate の `authorize` を見ない／wrapper が `unauthorized` を渡さない）、どれもテストが落ちることを確認
+  - [x] T-18.9 README（"Authorize actors" の節ほか）、`CHANGELOG.md` の 1.5.0 の節、`package.json` を 1.5.0
+  - [x] T-18.10 `yarn lint` / `yarn test`（14 ファイル・210 件、型エラーなし）/ `yarn build` を通した
+  - [x] T-18.10a robustive-harness-ts の 1 回目の結果（2026-12-18）: `authorizations` を足すだけで型は通り、ツールの生成コードに直す所は出なかった。指摘を受けて、`authorizations` の有無の型検査を `new Robustive(...)` の引数だけにした（`DomainRequirements` の制約から外した。宣言が 1 つ無いと 258 件のエラーに波及していた）→ SPEC D-22
+  - [x] T-18.10b Inspector の結果（2026-12-18）: 44 usecase を全部移して型検査は通り、テスト 3,122 件のうち 5 件が期待値の変更を要した（どれもライブラリの誤りではなく、動きの順の違い）。指摘を受けて直した: 宣言の無い Scenario をまとめて報告（`ScenariosWithoutAuthorizations`）／`AuthorizedKinds` の `S` を entry の名前に絞る／README と CHANGELOG に、型の付いた factory にも entry の検査が当たること、`usecaseFrom` の `undefined` が「entry でない」と「名前が無い」を区別しないことを追記 → SPEC D-22
+  - [x] T-18.11 Inspector と robustive-harness-ts に、ローカル（ブランチ `feature/authorizations`）で試してもらった（利用者の方針、2026-12-18）。tarball は `b35dc74`
+    - Inspector: 44 usecase を移して、型検査はエラー 0、テストは 3,122 件中 3,117 件が通過（残り 5 件は D-22 のとおりの動きの違いで、期待値を変える話）。確かめていないのは、ブラウザと起動したサーバーでの動き、本物の delegate に入れた `unauthorized` hook、`progress`
+    - robustive-harness-ts: 17 usecase のプロダクトの写しで型検査まで、小さな usecase 1 つで実行まで（`interactedBy` だけ）。`usecaseFrom` と `unauthorized` hook は README と CHANGELOG のとおりに動き、ツールの check と図も通った。流していないのは、`progress`、delegate の `authorize` との AND、`ScenarioDelegateWrapper`（こちらのテストが持つ）
+    - prototype-boilerplate: 試し方を伝えた（2026-12-18）。結果は未着
+  - [x] T-18.11a 開始のルールを変えた（Inspector の提案、利用者が決定、2026-12-18）: 開始の scene は、その kind が必ず列挙していること。どの kind も列挙していない scene は誰も始められない。`nobody: {}` と key なしは同じ動き。`usecaseFrom` は列挙された scene を作る（frontend が trigger する scene も含む。API が受ける scene の絞り込みはプロダクトの責務）→ SPEC D-22
+  - [x] T-18.11b 変えた形を、Inspector、robustive-harness-ts、prototype-boilerplate に試してもらう（宣言に、frontend が trigger する scene と server の中から始める scene の書き足しが要る）
+    - [x] robustive-harness-ts（`614cbe8`、2026-12-18）: 小さな usecase で、知らせたとおりに動いた。ツールの側で困る点は無い
+    - [x] prototype-boilerplate（`614cbe8`、2026-12-18）: 18 usecase を全部移して、型検査・lint・build が通り、テストは 1,027 件通過・1 件失敗（権限と関係ない）。赤かった 8 本は通った。指摘を受けて、README と CHANGELOG に、backend の `unauthorized` でも scene の絞り込みが要ること、frontend でも拒否されることを書いた。型と accessor の要望 2 つは、利用者の判断待ち
+    - [x] Inspector（`614cbe8`、2026-12-18）: 37 usecase の 175 scene を書き足し、`Nobody` だけ goal・ほかは reject の形が動いた。型検査はエラー 0、テストは 3,126 件中 3,120 件が通過（残り 6 件は Inspector の側の決め待ち）。指摘を受けて、README と SPEC に、API が受ける scene の絞り込みは `usecaseFrom` の前に行うことを書いた。確かめていないのは、ブラウザと起動したサーバーでの動き、`progress`
+    - 要望が残っている: 開始の scene の名前を取り出す型の export（prototype-boilerplate。Inspector も同じ用途の型を自前で書いた）。利用者の判断待ち
+  - [x] T-18.11c `EntriesOf` を export し、`ContextFactory` の返り値をその scene の `Context` に絞った（Inspector と prototype-boilerplate の要望、利用者が決定、2026-12-19）→ SPEC D-22、D-25
+  - [x] T-18.11d `ContextFactory` の型の変更で、利用側の型検査が通るかを見てもらった（tarball `5b6b530`、2026-12-19）。3 者とも、コードを直さずに型エラー 0
+    - Inspector: `vue-tsc -b --force` エラー 0、テスト 3,125 件が全部通過。`EntriesOf` で手元の型を消し、1 つの usecase で自前の factory を外せた
+    - prototype-boilerplate: `tsc -b --force` エラー 0、テストは 1,035 件通過・1 件失敗（前からの、権限と関係ない 1 本）
+    - robustive-harness-ts: ツールの作るコードに新しい型エラー 0。分岐の書き方（`if`、三項演算子）も通った
+  - [x] T-18.11e robustive-java の依頼 2 つを入れた（利用者が決定、2026-12-21）: `recursiveWrapper` は `recursive` をちょうど 1 回呼ぶ（D-26）／実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら reject（D-27）
+  - [x] T-18.11f D-26・D-27 を入れた tarball（`ebc0afc`）を、3 者に確かめてもらった（2026-12-21）。当たる所は無かった。結果がそろったので、PR #9 へ push した
+    - Inspector: 型検査・lint エラー 0、テスト 3,154 件が全部通過。確かめていないのは、ブラウザと起動したサーバーでの動き、画面（`.vue`）が同じ Usecase を取っておいて 2 回 `trigger` に渡す所が無いか
+    - prototype-boilerplate: 型検査エラー 0、テストは 1,040 件通過・1 件失敗（前からの、無関係の 1 本）。`trigger` を呼ぶ所は、どれもその場で Usecase を作っている
+    - robustive-harness-ts: ツールの作るコードには当たらない（読んで確認。実行はしていない）
+  - [ ] T-18.12 マージ、`v1.5.0` タグ（利用者の指示を待つ。PR は #9、2026-12-19 に作成）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える

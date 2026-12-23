@@ -34,10 +34,16 @@
 | R-12 | 文字列の domain / usecase / course / scene と、形の分からない associated values から `Usecase` を作れる（`Robustive#usecaseFrom`）。名前が宣言に無ければ `undefined` を返す。ユースケースごとの型を持つ委譲を、キャストなしで設定できる（`delegateProvider`）（→ D-18） | 必須 |
 | R-13 | `keys` / `typeGuards` / `usecaseFrom` という名前のドメインを、型と実行時（`ReservedDomainName`）の両方で拒否する（→ D-18） | 必須 |
 | R-14 | 委譲を包んで処理を足すための土台のクラス `ScenarioDelegateWrapper` を提供する。上書きしていないメソッドは中の委譲へそのまま回し、中の委譲にメソッドが無いときは `Scenario` と同じ動きをする（→ D-21） | 任意 |
+| R-15 | Scenario class の `static authorizations` に、actor の kind ごとに、usecase を始められる scene（entry）を宣言する。宣言は必須。ライブラリは、開始の scene を列挙していない kind の actor を拒否する（→ D-22） | 必須 |
+| R-16 | `usecaseFrom` は、entry として宣言された（どれかの kind が列挙している）scene だけを作る（→ D-22） | 必須 |
+| R-17 | delegate の `authorize` に、始めようとした course と scene を渡す（→ D-23） | 必須 |
+| R-18 | 権限で拒否された実行を、delegate の `unauthorized` が返す goal で終えられる（→ D-24） | 任意 |
+| R-19 | `interactedBy` の `recursiveWrapper` が `recursive` をちょうど 1 回呼ばなければ、reject する（→ D-26） | 必須 |
+| R-20 | 実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら、reject する（→ D-27） | 必須 |
 | R-2 | シーン名から `Context`（Discriminated Union）を生成し、`switch (to.scene)` で網羅性検査が効く | 必須 |
 | R-3 | `interactedBy` がゴールに到達するまでシーンを再帰実行し、経路全体を `performedScenario` として返す | 必須 |
 | R-4 | `progress` で1シーンずつ手動で進められる | 必須 |
-| R-5 | `IActor` の認可判定でユースケース実行を拒否できる（`ActorNotAuthorizedToInteractIn`） | 必須 |
+| R-5 | actor の kind と `static authorizations`、および delegate の `authorize` でユースケース実行を拒否できる（`ActorNotAuthorizedToInteractIn`。→ D-22, D-23） | 必須 |
 | R-6 | ドメイン × ユースケースの要求定義（`DomainRequirements`）から、シナリオ生成用の型付きセレクタ `Robustive` を構築できる | 必須 |
 | R-7 | `Robustive#typeGuards` がドメイン/ユースケースごとの型ガードを自動生成する | 必須 |
 | R-8 | `SwiftEnum` が associated values 付き列挙をユーティリティ関数つきで提供する | 必須 |
@@ -74,22 +80,25 @@ DomainRequirements（利用側が宣言）
 - `Scenario` のサブクラスは `static readonly scenes` にその値を持つ。`DomainRequirements` がコンストラクタ型としてこれを要求し、`Robustive` の引数型は `static scenes` の型と `Scenario<Z>` の `Z` が一致することまで検査する（`ConsistentRequirements`）。
 - Proxy 系ファクトリ（`ScenarioFactory` / `ContextFactory` / `SceneFactory`）は、アクセスされたシーン名が `scenes[course]` のキーに無ければ `UnknownScene` を throw する。`ScenarioFactory` はコンストラクタの static から、`Scenario` 内の2つは `new.target` から値を得る。
 - `Context<Z, Directive>` = `Scenes` を平坦化して作る Discriminated Union。判別子は `scene`、コース情報は `course`。`Flatten` / `PreFlatten` が `"course.scene"` のキーに展開して重複シーン名を区別する。`alternatives` が `Empty` のときはキーごと落ちる。
-- `InteractResult` = `success` / `failure` の判別付きユニオン。所要時間、経路、最終シーン（失敗時は失敗シーン）を持つ。
+- `Scenario` のサブクラスは `static readonly authorizations` も持つ（→ D-22）。形は `{ [kind]: { basics?: scene 名[], alternatives?: scene 名[] } }`。`ConsistentRequirements` が、宣言が有ることと、scene 名が `scenes` に有ることを検査する。
+- `IActor<User, Kind>` は `readonly kind` を持つ（→ D-22）。
+- `InteractResult` = `success` / `failure` の判別付きユニオン。所要時間、経路、最終シーン（失敗時は失敗シーン）を持つ。`unauthorized` hook の goal で終えた実行は、`success` に `unauthorized: true` が付く（→ D-24）。
 - `UsecaseImple` は `Object.freeze` されるため、現在コンテキストはインスタンス外の `WeakMap`（`currentContextStore`）に保持する。
 
 ### 3.3 インターフェース
 
 公開エントリは `src/index.ts` のみ。ここに export されていないものは private API とみなし、破壊的変更を許す。
 
-`IScenarioDelegate` の3メソッド:
+`IScenarioDelegate` の4メソッド:
 
 | メソッド | 実装義務 | 役割 |
 |---|---|---|
 | `next` | 必須 | 現シーンから次シーンへの分岐。未実装なら `Scenario#next` が reject する |
-| `authorize` | 任意 | アクターの実行可否。未実装なら認可を課さない（`Scenario#authorize` が `true` を返す）。`false` を返した場合のみ `ActorNotAuthorizedToInteractIn` で reject する（→ D-12） |
-| `complete` | 任意 | 正常・異常いずれの終了時にも呼ばれる後処理 |
+| `authorize(actor, domain, usecase, course, scene)` | 任意 | アクターの実行可否。`static authorizations` による検査（→ D-22）と AND を取る。未実装なら、追加の検査をしない（`true`）。`course` と `scene` は、これから実行する scene（→ D-23） |
+| `unauthorized(actor, course, scene, scenario)` | 任意 | 権限で拒否されたときの行き先（goal）を作る。未実装か `undefined` を返したら、`ActorNotAuthorizedToInteractIn` で reject する（→ D-24） |
+| `complete` | 任意 | 正常・異常いずれの終了時にも呼ばれる後処理。権限で reject したときは呼ばれない。`unauthorized` の goal で終えたときは呼ばれる |
 
-委譲を外から包んで処理を足すときは、`ScenarioDelegateWrapper` を継いで、足したいメソッドだけ上書きする。3メソッドとも、中の委譲にあればそのまま回し、無ければ上の表の「未実装なら」と同じ動きをする（→ D-21）。
+委譲を外から包んで処理を足すときは、`ScenarioDelegateWrapper` を継いで、足したいメソッドだけ上書きする。4メソッドとも、中の委譲にあればそのまま回し、無ければ上の表の「未実装なら」と同じ動きをする（→ D-21）。
 
 `Robustive` のインスタンスが持つ、ドメイン名以外のプロパティ:
 
@@ -97,7 +106,7 @@ DomainRequirements（利用側が宣言）
 |---|---|
 | `keys` | ドメイン名の一覧 |
 | `typeGuards` | ドメイン/ユースケースごとの型ガード（→ R-7） |
-| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateProvider?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無ければ `undefined`（→ D-18） |
+| `usecaseFrom(domain, usecase, course, scene, associatedValues?, id?, delegateProvider?)` | 文字列の名前から `Usecase` を作る。名前が宣言に無いか、scene が entry でなければ `undefined`（→ D-18, D-22） |
 
 ## 4. 決定記録
 
@@ -208,6 +217,7 @@ DomainRequirements（利用側が宣言）
 - 理由: 認可を必要としないユースケースのほうが多く、「何も書かなければ誰でも実行できる」ほうが optional という型の見た目と一致する。
 - 却下した案: 仕様として必須に固定し、型からも `?` を外す — v1.1.5 まで optional と案内してきたため、`authorize` を書いていない既存コードが軒並み壊れる。
 - **利用者への影響**: これまで `authorize` 未実装のユースケースは実行時に例外で止まっていた。この変更後は止まらずに実行される。認可のつもりで例外に頼っていたコードがあれば認可漏れになるので、`authorize` を書いていないユースケースが意図どおりかを確認すること。挙動の変更にあたるため patch では出せない。npm への初回公開を 1.2.0（minor）としたのはこのため（→ D-15）。
+- **1.5.0 での変更**: 「何も書かなければ誰でも実行できる」は成り立たなくなった。`static authorizations` が必須になり、kind が宣言に無い actor は拒否される（→ D-22）。delegate の `authorize` が任意であること、未実装なら追加の検査をしないことは変わらない。
 - 検証: `test/usecase.test.ts` に、未実装なら通ること・`false` なら `ActorNotAuthorizedToInteractIn` で reject すること・`true` なら通ることの3つを置いた。
 
 ### D-13: eslint を flat config へ移行する
@@ -356,6 +366,99 @@ DomainRequirements（利用側が宣言）
   - 入れずに README に注意を書くだけ — 読まなければ落ちる。落ちる先が認可なので弱い。
 - 版: 1.4.0（minor）。公開 API の追加で、既存の型と動きは変えない。
 - 検証: `test/delegateWrapper.test.ts` で、引数と結果をそのまま回すこと・`this` が中の委譲のままであること・中の委譲がクラス（メソッドがプロトタイプにある）でも回ること・中にメソッドが無いときの動きが、その委譲を `Scenario` に直に持たせたときと同じこと・中の `authorize` が `false` なら包んでも拒否されること・`complete` だけ上書きして `delegateProvider` で流すと、中の `complete` と足した処理が1回ずつこの順で呼ばれること（成功と認可の失敗の両方）・オブジェクトでないものを断ること。`test/delegateWrapper.test-d.ts` で、シーンと指示が違うユースケースを混ぜた要求定義で、包んだ委譲を返す `DelegateProvider` がキャストなしで通ること・1つのユースケース専用の委譲を包んだものは拒否すること。`authorize` を中へ回さずに `true` を返すよう壊すと、テストが落ちることも確かめた。
+
+### D-22: actor の kind と `static authorizations` で、誰がどの scene から始められるかを宣言する
+
+- 日付: 2026-12-18
+- 決定:
+  1. `IActor<User, Kind extends string = string>` に `readonly kind: Kind` を足す（必須）。`isAuthorizedTo` は消す。`canAccessPage` は残す。
+  2. `Scenario` のサブクラスは `static readonly authorizations` を持つ（必須）。key は actor の kind、値は course（`basics` / `alternatives`）ごとの、その kind が usecase を始められる scene（entry）の名前の配列。entry は「外から届く scene」に限らない。frontend が trigger する scene（`ユーザは…`）、backend が外から受ける scene、server の中から型の付いた factory で始める scene を、すべて書く。Client-Server 型でも Standalone 型でも、宣言の意味は同じ。`{ nobody: {} }` のように key だけの宣言も書けるが、key が無いのと同じで、何も始められない。
+  3. ライブラリは、実行の前に次を検査する。(a) actor の kind が `authorizations` の key に無ければ拒否。(b) 実行しようとする scene が**その Usecase の開始の scene**なら、actor の kind がその scene を列挙していなければ拒否。Usecase の作り方（`usecaseFrom` か、型の付いた factory か）に依らない。(c) flow の途中で到達した scene には、(a) だけを当てる。
+  4. delegate の `authorize`（→ D-23）は、3 と AND を取る。delegate は、宣言による拒否を覆せない。
+  5. `usecaseFrom` は、entry として宣言された（どれかの kind が列挙している）scene だけを作る。それ以外は、名前が宣言に無いときと同じく `undefined`。goals の scene と、flow の途中にしか現れない scene は、作らない。frontend が trigger する scene も entry なので、作る。**API が受ける scene を絞るのは、プロダクトの責務**（Inspector と prototype-boilerplate は、behavior の `endpoints` のテーブルで絞っている）。絞り込みは `usecaseFrom` を呼ぶ前に行う。delegate の `next` の中で絞ると、権限の検査のほうが先に走り、権限の無い actor には 404 ではなく拒否（または `unauthorized` の goal）が返る（Inspector の指摘、2026-12-18）。backend の `unauthorized` hook も同じ絞り込みを要る: hook には、要求が名指しした scene の名前が、frontend の scene であっても届く。絞らないと、frontend 用の行き先の goal を、外から叩いた相手に返す（prototype-boilerplate の指摘、2026-12-18）。
+- 経緯: Inspector と prototype-boilerplate からの提案（2026-12-18）。Inspector は、権限テーブル（kind × usecase。actor の `isAuthorizedTo`）と、entry ごとの宣言（behavior の中の `allowedOnly`）の 2 か所で kind を検査していて、食い違いをテストで見張っていた。検討の記録と、3 者（Inspector、robustive-harness-ts、robustive-java）の回答は `docs/proposal/v1_5_0_entry-actors-in-authorize.md`。
+- 理由:
+  - 宣言を定義（domain）の 1 か所に寄せると、権限テーブル、entry の一覧、entry の handler が受け取る actor の型（`AuthorizedKinds`）、図の「誰がどの entry から始めるか」を、そこから導ける。
+  - 必須にしたのは、書き忘れた Scenario が誰でも始められる状態になるのを、型で止めるため（Inspector の希望）。
+  - 3 (b) を、列挙の無い scene にも当てる（開始の scene は、必ず列挙が要る）のは、fail closed にするため。当初（2026-12-18 の実装、`b35dc74` まで）は、どの kind も列挙していない scene は (a) だけで始められた（frontend が trigger する scene を列挙しない前提）。これには 3 つの問題があった（Inspector の指摘、2026-12-18。利用者が採用を決定）。① 開始の scene を書き忘れると、key を持つ kind の誰でも始められる。② `nobody: {}` と key なしで、止まる場所が変わる（前者は frontend の scene を始められて backend で拒否され、後者は frontend で止まる）。③ Standalone 型のプロダクトには「外から届く scene」が無いので、宣言が key だけになり、scene ごとの検査が何も働かない。entry を「その kind が始められる scene」とすれば、ルールが 1 本になり、宣言だけで「誰がどこから始めるか」が読める。
+  - 5 で、外から届く scene の絞り込みをライブラリが持たないのは、それが Client-Server 型にしか無い関心で、権限の宣言とは別のものだから。宣言に「外から届く」印を足す案は採らなかった（宣言の形が増える。optional な欄として、あとから breaking change なしに足せる）。
+  - 3 (b) を開始の scene に限るのは、ある kind の entry から始まった flow が、別の kind だけの entry でもある scene へ途中で進むことがあるため（Inspector: agent の entry から、`authenticatedUser` の entry でもある system の scene へ）。`interactedBy` は開始時に 1 回だけ検査する。`progress` は毎 step 検査するが、(b) は最初の step だけ。
+- 前提（利用側の責務）: **ライブラリは `actor.kind` の文字列だけで判定する。** actor を作るのはプロダクトのコードだけにし、外から来た object を actor として渡さないこと。kind の全一覧（union）はプロダクトが持つ。ライブラリは一覧を知らない。
+- 型の検査の場所: `static authorizations` の有無と scene 名は、`new Robustive(requirements)` の引数（`ConsistentRequirements`）でだけ検査する。`DomainRequirements` の制約には入れない。入れると、宣言の無い Scenario が 1 つあるだけで `Robustive<R>` を使う全箇所がエラーになり、元の 1 件が埋もれる（robustive-harness-ts がローカルで試して、17 usecase のプロダクトで 258 件中 1 件だった。2026-12-18）。宣言の無い class は、`"static authorizations is missing in <domain>.<usecase>"` という名前の property が足りない、というエラーにして、まとめて挙げる（`DeclaredAuthorizations`。TypeScript は先頭の数件と残りの件数を出す。全部は、公開の型 `ScenariosWithoutAuthorizations<R>` で得られる）。1 class ずつしか分からないと、移行で型検査を usecase の数だけ繰り返すことになる（Inspector と robustive-harness-ts の指摘、2026-12-18）。実行時は、`Scenario` の constructor が throw する。
+- `EntriesOf<T, C>` を公開する（2026-12-19、利用者が決定）。宣言の型 `T` から、course `C` で、どれかの kind が列挙している scene の名前の union を得る。`AuthorizedKinds` の `S` の制約と同じもの。用途は、`unauthorized` の行き先のテーブルの key を「宣言にある開始の scene」に縛ること（prototype-boilerplate と Inspector が、同じ形の型を自前で書いていた）。
+- `AuthorizedKinds<T, C, S>` の `S` は、その course の entry の名前に絞る。entry でない scene、宣言に無い名前、course 違いは、`never` ではなく型エラーにする。scene の名前を変えたとき、黙って「誰も通さない型」になるのを防ぐ（Inspector の指摘、2026-12-18）。
+- `usecaseFrom` の `undefined` は、「名前が無い」と「entry でない」を区別しない。actor を見る前に返るので、entry でない scene（goals、flow の途中の scene）への要求は、誰が送っても、名前が無いときと同じ扱いになる（HTTP なら 404。権限を先に見ていた handler は 401 / 403 を返していた）。区別したいプロダクトは、`usecaseFrom` の前に、自分で `actor.kind` を `authorizations` に照らす。区別して返す形（理由つきの戻り値）は、求めが出たら検討する。
+- テーブルの書き方: object literal で書き、`satisfies Authorizations<XScenes, ActorKind>` を付ける（scene 名と kind を型で絞れる。literal 型も残る）。robustive-harness-ts が構文で読むので、spread、computed key、関数で組み立てた値、別ファイルから import した値にしない。
+- 却下した案:
+  - `withValues<…>().startedBy(…)` — `withValues<T>()` の戻り値の型は `T` そのもので、`Context` がそれを associated values の型として使っている。method を生やすには `Scenes` / `Flatten` / `Context` を作り直すことになる。
+  - `Scenes` の中に置く — course は 3 つ固定（D-2）。4 つ目の key は `satisfies Scenes` が拒否し、通しても `Context` に混ざる。
+  - scene を key にしたテーブル — 実装はできる。kind を key にすると、actor の kind でそのまま引け、usecase 単位の権限（key の有無）が見やすい（利用者の判断）。
+  - actor を type guard の関数や class で指す — kind の文字列なら、テーブルの key、図、ログがそのまま使える。
+  - `authorizations` を任意にする — 書き忘れると開く。
+- **破壊的変更**（1.5.0。minor だが、D-20 と同じく利用者が限られているため）: すべての actor に `kind` が要る。すべての Scenario に `static authorizations` が要る。`isAuthorizedTo` を実装・呼び出しているコードは、宣言へ移す。usecase を始める scene は、frontend が trigger するものも含めて、始める kind の配列に書く。`usecaseFrom` で、flow の途中の scene や goals を作っていたコードは、通らなくなる。「`authorize` を書かなければ誰でも実行できる」（D-12）は成り立たなくなる。
+- Java 版との違い（robustive-java の決定、2026-12-19。Java の SPEC D-21〜D-28、ブランチ `feature/authorization`）: Java の `Actor` も `kind` を持つが、文字列ではなく `Enum<?>`。宣言のテーブルは、ライブラリではなく生成コードが持ち、検査する関数 `Authorizer#canAuthorize(actor, course, sceneName)` を登録する（必須）。ライブラリが実行の最初に 1 回、それと delegate の `authorize` の AND を取る（delegate が宣言の拒否を覆せないのは、こちらと同じ）。開始のルール（開始の scene は必ず列挙）は、生成コードの関数の中に入る。`Actor#isAuthorizedTo` は、Java も消した。知らない名前は、作る時点の `undefined` ではなく、実行時の `Failure(NoSuchScene)`（権限の無い相手にも同じ答え）。
+- 検証: `test/authorizations.test.ts` と `test/authorizations.test-d.ts`。
+
+### D-23: delegate の `authorize` に course と scene を渡す
+
+- 日付: 2026-12-18
+- 決定: `IScenarioDelegate#authorize` を `authorize(actor, domain, usecase, course, scene)` にする。`course` と `scene` は必須の引数で、これから実行する scene（`currentContext`）のもの。`interactedBy` は開始時に 1 回、`progress` は毎 step 呼ぶ（従来どおり）。`Scenario#authorize` と `ScenarioDelegateWrapper#authorize` も同じ引数になる。
+- 理由: プロダクトが、entry ごとの検査（kind 以外の条件を含む）を `authorize` に書けるようにする。
+- 必須にした理由: delegate を**実装する**側は、必須でも壊れない（引数の少ない関数は、引数の多い型に代入できる。3 引数の `authorize` はそのまま動く）。違いが出るのは**呼び出す**側だけで、任意にすると `super.authorize(actor, domain, usecase)` がコンパイルを通り、`course` と `scene` が `undefined` で届いて、entry ごとの検査が黙って外れる。必須ならコンパイルエラーになる。
+- 残る穴: 手書きの wrapper が 3 引数だけ渡す場合は、型で止められない。プロダクトの `authorize` は、`course` か `scene` が `undefined` なら `false` を返すこと。
+- **破壊的変更**: `authorize` を 3 引数で呼び出しているコードは、コンパイルエラーになる。
+
+### D-24: 権限で拒否された実行を、`unauthorized` hook の goal で終える
+
+- 日付: 2026-12-18
+- 決定: `IScenarioDelegate` に `unauthorized?(actor, course, scene, scenario): Promise<Context> | undefined` を足す。D-22 の検査か delegate の `authorize` が拒否したとき、ライブラリはこれを呼ぶ。
+  - 未実装か、`undefined` を返したら、従来どおり `ActorNotAuthorizedToInteractIn` で reject する（`complete` は呼ばない）。
+  - goals の context を返したら、`interactedBy` は `performedScenario` が `[始めようとした scene, goal]`、`unauthorized: true` の付いた `success` の結果を返し、`complete` を呼ぶ。`progress` は、その goal を次の context として返す。
+  - goals 以外を返した、Promise が reject した、hook が throw したときは、`ActorNotAuthorizedToInteractIn` で reject する（原因は `cause` に入る）。権限の無い actor を本体へ進めない。
+  - hook は、`interactedBy` の `recursiveWrapper`（transaction など）の外で呼ぶ（`authorize` と同じ位置）。
+- 経緯: prototype-boilerplate の相談（2026-12-18）。拒否が scenario の外（reject）で終わるので、図の「サインインしていない場合」の分岐が実際の動きと合わず、その経路のテストが書けなかった。
+- hook に渡すのは名前だけ: 始めようとした scene の associated values は、entry の validation を通っていない、外から来たままの値。渡さなければ、hook がそれを使うことは無い。行き先を actor の kind ごとに変えるのは、プロダクトが `actor` を見て行う。
+- 注意: `performedScenario` の先頭（始めようとした scene）は、外から来たままの値を含み、`complete` に渡る。
+- 結果の印: `InteractResult` の type は増やさず、`success` に optional な `unauthorized: true` を足す。type を増やすと、`switch (result.type)` を exhaustive に書いている利用側が壊れる。
+- 行き先の static なテーブルは置かない: 図のツール（robustive-harness-ts）は、定義の `@next` と、プロダクトの behavior のテーブルから行き先を読む。プロダクトの hook は、scene を key にしたテーブルを名前で引くだけにすること（hook の中で scene を見分けると、ツールが読めない）。
+- `ScenarioDelegateWrapper` にも足す（D-21 のルール）。手書きの wrapper が落としても、従来の reject になるだけ。
+- Java 版との違い（robustive-java の決定、2026-12-19。Java の SPEC D-21〜D-28）: hook の引数の順（`actor, course, sceneName, scenario`）、結果の印 `unauthorized`、通った scene の並び `[始めようとした scene, goal]`、goal で終えたら `complete` を呼ぶことは、こちらと同じ。Java は、外からの値で始めるとき、delegate の `validateEntry(actor, course, sceneName, raw, scenario)`（値を validation して開始の scene を作る。Java の record は、検査していない値を入れられないため）を、権限の検査より先に呼ぶ。そのため、値が壊れているときは、Java は権限を見ずに `validateEntry` の失敗を返す（こちらは値を見ずに `[X, goal]`）。`validateEntry` が goals の scene を返したら、権限を見ずにその scene で終える（`unauthorized` の印は付かない）。権限の無い相手のためにも `validateEntry` が走る。権限が無く hook も無いとき、Java は throw せず、failure の結果を返して `complete` を呼ぶ（こちらは reject で、呼ばない）。
+- 検証: `test/unauthorized.test.ts`。
+
+### D-25: `ContextFactory` の返り値を、その scene の `Context` に絞る
+
+- 決定: `scenario.<course>.<scene>(values)` の返り値の型を、`Context<Z, Directive>`（全 scene の union）から、`Extract<Context<Z, Directive>, { scene: K; course: C }>`（その scene の 1 つ）にする。1.5.0 から。実行時の値は変えない。`R.<domain>.<usecase>.<course>.<scene>(values)`（`ScenarioFactory`。`Usecase` を返す）は変えない。
+- 経緯: Inspector の要望（2026-12-19、利用者が決定）。frontend が backend へ渡す Context を、引数の型で「この scene だけ」に絞りたい（`Extract<Context<Z>, { scene: "名前" }>` を受ける関数）。union を返すと、作った時点でどの scene かが型から消えるので、Inspector は型の印の付いた別の factory（`entryFactory`）を持っていた。
+- 理由: 返り値は union の 1 つなので、`Context<Z, Directive>` を受ける所（`just`、delegate の `next` の返り値、`unauthorized` の返り値）には、そのまま渡せる。失うものが無く、返り値から `scene`、`course`、associated values が literal 型で読める。
+- 破壊的変更になりうる所: 型注釈の無い変数に、別の scene の Context を入れ直す書き方（`let next = scenario.basics.A(); next = scenario.basics.B();`）は、コンパイルエラーになる。変数に `Context<Z, Directive>` の型注釈を付ける。1.5.0 はほかにも破壊的変更を含むので、ここに入れた。
+- 検証: `test/contextFactory.test-d.ts`。
+
+### D-26: `recursiveWrapper` は `recursive` をちょうど 1 回呼ぶ
+
+- 決定: `usecase.interactedBy(actor, recursiveWrapper)` で、`recursiveWrapper` が、渡された `recursive` を 1 回も呼ばずに戻ったとき、2 回以上呼んだとき、`interactedBy` の返す Promise を reject する。1.5.0 から。
+  - 2 回目以降の `recursive()` は、scenario を実行せず、その場で reject した Promise を返す。`recursiveWrapper` の中で失敗になるので、wrapper の後始末（transaction の rollback など）を通る。
+  - 1 回も呼ばなかった場合は、`recursiveWrapper` の Promise が resolve したあとに reject する。`complete` は呼ばない。
+  - どちらも、failure の結果（`InteractResult` の failure）ではなく、`Error` の reject で出す。プロダクトの振る舞いの失敗ではなく、呼ぶ側の書き間違いなので。専用の error class は作らない。
+  - `recursiveWrapper` が、`recursive` の結果とは別のものを返すことは、止めない。`recursiveWrapper` を渡さない呼び方と、`progress` には関係しない。
+- 経緯: robustive-java からの依頼（`robustive-java/docs/handoff/to-robustive-ts-recursive-wrapper-once.md`、Java の SPEC D-46。2026-12-21、利用者が決定）。それまでは `recursiveWrapper(execRecursion)` とそのまま渡していた。呼ばなければ、権限の検査だけ通って何も実行されず、`complete` も呼ばれないまま、wrapper の返したものが結果になった。2 回呼ぶと、scenario が 2 回走り、`complete` が 2 回呼ばれ、通った scene の配列を 2 つの実行が共有した。どちらも、正しく使える形が無い。
+- 見つけられないもの: `recursive()` を呼んだが、待たずに戻る書き方。
+- 利用側への影響（2026-12-21 に読んだ範囲）: Inspector は `transaction.runWithAutoClose(where, recursive)` に渡す形で、必ず 1 回呼ぶ。prototype-boilerplate は `recursiveWrapper` を使っていない。
+- 検証: `test/interactedByGuards.test.ts`。
+
+### D-27: 実行して終わった `Usecase` に、もう一度 `interactedBy` を呼んだら reject する
+
+- 決定: 実行して、終わりの scene（`course === "goals"`、または truthy な `directive` 付き。→ D-7）に着いた `Usecase` に、もう一度 `interactedBy` を呼んだら、Promise を reject する。1.5.0 から。
+  - 「終わった」のは、`interactedBy` が success で終えたとき（`unauthorized` の goal で終えたときを含む。→ D-24）と、`progress` が終わりの scene に着いたとき。`Usecase` ごとに印を持つ。
+  - **作ったばかりで、まだ実行していない `Usecase` は、今の context が終わりの scene でも、「終わった」とは扱わない。**「今の context が終わりの scene か」だけでは判定しない。開始の context に truthy な directive が付いている `Usecase` は、1 回は実行できる（1 歩も進まずに success。→ D-7）。開始の scene が goals の `Usecase` は、この判定を通って権限の検査に進み、そこで拒否される（goals は誰も列挙できない。→ D-22）。
+  - 途中で失敗したもの（failure の結果。終わりの scene に着いていない）は、今までどおり、着いた所から続けられる。
+  - 判定は、権限の検査より先。`complete` も `recursiveWrapper` も `unauthorized` も呼ばない。failure の結果ではなく、`Error` の reject で出す（D-26 と同じ理由）。
+  - `progress` の動きは変えない（終わりの scene で呼べば、今までどおり delegate の `next` を呼ぶ）。`progress` が終わりでない scene へ進んだら、印は外れる（directive で止まったあと、`progress` で 1 歩進めてから `interactedBy` で続ける、という使い方を止めない）。`currentContext` への代入は、印を変えない。
+  - 始めから実行し直したいときは、`Usecase` を作り直す。
+- 経緯: robustive-java からの依頼（`robustive-java/docs/handoff/to-robustive-ts-finished-usecase.md`、Java の SPEC D-47。2026-12-21、利用者が決定）。それまでは、2 回目の `interactedBy` は、終わりの scene から始まって、すぐ success（`performedScenario` はその scene 1 つ）を返し、`complete` がもう一度呼ばれた。
+- directive で止まったものも「終わった」とする理由: directive は中断の意味も持つ（D-7）が、context に directive が付いたままなので、`interactedBy` を呼び直しても、もともと 1 歩も進まずに終わるだけだった。再開の手段を奪わない。
+- Java 版との違い: Java は、終わりの scene での `progress` を `IllegalStateException` にする（Java の D-42）。こちらは `progress` を変えていない。
+- 利用側への影響（2026-12-21 に読んだ範囲）: Inspector と prototype-boilerplate の、テスト以外で `interactedBy` を呼ぶ所は、作った `Usecase` を 1 回実行する形。frontend の `trigger` に、同じ `Usecase` を 2 回渡す呼び出しが無いかは、確かめていない。
+- 検証: `test/interactedByGuards.test.ts`。
 
 ## 5. 未決事項
 

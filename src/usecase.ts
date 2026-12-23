@@ -35,6 +35,43 @@ export type Scenes = {
     goals: ContextualValues;
 };
 
+type EntryCourses = Exclude<Courses, "goals">;
+type EntryScenes<Z extends Scenes, C extends EntryCourses> = Z[C] extends Empty ? readonly [] : readonly StringKeyof<Z[C]>[];
+
+/**
+ * Which kinds of actors may start a usecase, and at which entries (see docs/SPEC.md D-22).
+ * A key is the `kind` of an actor; its value lists the scenes that kind may start the usecase at, by course.
+ * A scene no kind lists cannot be started by anyone. A kind without any entry (`{ user: {} }`) cannot start anything,
+ * the same as a kind that is not a key.
+ *
+ * ```
+ * static readonly authorizations = {
+ *     user: { basics: ["userInputs"] }
+ *     , agent: { alternatives: ["agentWritesLog"] }
+ * } satisfies Authorizations<SignInScenes, ActorKind>;
+ * ```
+ * Write it as an object literal: tools read it from the source.
+ */
+export type Authorizations<Z extends Scenes, Kind extends string = string> = {
+    readonly [K in Kind]?: { readonly [C in EntryCourses]?: EntryScenes<Z, C> };
+};
+
+/**
+ * The entries of the course `C`, the scenes some kind may start at, derived from the type of an `authorizations` table.
+ * Useful to key a table by the scenes a usecase may start at.
+ */
+export type EntriesOf<T, C extends EntryCourses> = {
+    [K in keyof T]: T[K] extends { readonly [P in C]: readonly (infer N)[] } ? N : never
+}[keyof T];
+
+/**
+ * The kinds that may start at the entry `S` of the course `C`, derived from the type of an `authorizations` table.
+ * `S` must be an entry of that course: a scene no kind lists does not compile, rather than silently giving `never`.
+ */
+export type AuthorizedKinds<T, C extends EntryCourses, S extends EntriesOf<T, C>> = {
+    [K in keyof T]: T[K] extends { readonly [P in C]: readonly (infer N)[] } ? (S extends N ? K : never) : never
+}[keyof T];
+
 /**
  * Scenes are declared as a value so that the scene names survive to runtime (see docs/SPEC.md D-17).
  * `withValues<T>()` carries the type of the associated values; `empty` marks a scene without them.
@@ -106,8 +143,8 @@ type ContextFactory<Z extends Scenes, C extends Courses, Directive = null> = Z[C
     ? Empty // for empty alternatives
     : {
         [K in keyof Z[C]]: Z[C][K] extends Empty
-            ? () => Context<Z, Directive>
-            : (withValues: Z[C][K]) => Context<Z, Directive>
+            ? () => Extract<Context<Z, Directive>, { scene: K; course: C }>
+            : (withValues: Z[C][K]) => Extract<Context<Z, Directive>, { scene: K; course: C }>
     };
 
 /**
@@ -133,7 +170,11 @@ const ContextFactory = class ContextFactory<C extends Courses> {
 
 /**
  * A Scenario subclass must expose its scenes as `static readonly scenes` so that
- * the factories can validate scene names at runtime (see docs/SPEC.md D-17).
+ * the factories can validate scene names at runtime (see docs/SPEC.md D-17),
+ * and `static readonly authorizations` to declare who may start it (see docs/SPEC.md D-22).
+ * The latter is not part of this constraint on purpose: it is only checked by ConsistentRequirements,
+ * where `new Robustive(requirements)` is called, so that a missing declaration is reported once, there,
+ * instead of at every use of `Robustive<R>`.
  */
 type ScenarioConstructor<D extends string, U extends string> = (new (domain: D, usecase: U, id: string) => Scenario<NOCARE, NOCARE>) & { readonly scenes: Scenes };
 type UsecaseScenarios<D extends string> = { [U in string] : ScenarioConstructor<D, U> };
@@ -187,7 +228,17 @@ export type StringKeyof<T> = Extract<keyof T, string>;
 
 export interface IScenarioDelegate<Z extends Scenes, Directive = null> {
     next?<A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(to: Context<Z, Directive>, actor: A, scenario: S): Promise<Context<Z, Directive>>;
-    authorize?<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U): boolean;
+    /**
+     * An additional check on top of the `static authorizations` of the scenario: both must pass (see docs/SPEC.md D-22, D-23).
+     * `course` and `scene` are those of the scene about to be performed.
+     */
+    authorize?<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U, course: Courses, scene: string): boolean;
+    /**
+     * Where a refused run ends (see docs/SPEC.md D-24). Return a context in `goals` to end the run there as a success
+     * marked `unauthorized`; return `undefined` to reject with `ActorNotAuthorizedToInteractIn`, as without this method.
+     * Only the names of the scene the actor tried to start are given: its values have not been validated.
+     */
+    unauthorized?<A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(actor: A, course: Courses, scene: string, scenario: S): Promise<Context<Z, Directive>> | undefined;
     complete?<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void;
 }
 
@@ -203,11 +254,18 @@ const delegateNext = <Z extends Scenes, Directive, A extends IActor<NOCARE>, S e
     return Promise.reject(new Error());
 };
 
-const delegateAuthorize = <Z extends Scenes, Directive, A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(delegate: IScenarioDelegate<Z, Directive> | undefined, actor: A, domain: D, usecase: U): boolean => {
+const delegateAuthorize = <Z extends Scenes, Directive, A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(delegate: IScenarioDelegate<Z, Directive> | undefined, actor: A, domain: D, usecase: U, course: Courses, scene: string): boolean => {
     if (delegate !== undefined && delegate.authorize !== undefined) {
-        return delegate.authorize(actor, domain, usecase);
+        return delegate.authorize(actor, domain, usecase, course, scene);
     }
     return true;
+};
+
+const delegateUnauthorized = <Z extends Scenes, Directive, A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(delegate: IScenarioDelegate<Z, Directive> | undefined, actor: A, course: Courses, scene: string, scenario: S): Promise<Context<Z, Directive>> | undefined => {
+    if (delegate !== undefined && delegate.unauthorized !== undefined) {
+        return delegate.unauthorized(actor, course, scene, scenario);
+    }
+    return undefined;
 };
 
 const delegateComplete = <Z extends Scenes, Directive, A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(delegate: IScenarioDelegate<Z, Directive> | undefined, withResult: InteractResult<R, D, U, A, Z, Directive>): void => {
@@ -217,10 +275,10 @@ const delegateComplete = <Z extends Scenes, Directive, A extends IActor<NOCARE>,
 };
 
 /**
- * A delegate that forwards `next`, `authorize` and `complete` to the delegate it wraps.
+ * A delegate that forwards `next`, `authorize`, `unauthorized` and `complete` to the delegate it wraps.
  * Extend it and override only the methods you add something to, calling `super` for the original behavior.
  * A method the wrapped delegate does not have behaves as it does when a scenario finds it missing:
- * `next` rejects, `authorize` returns true and `complete` does nothing.
+ * `next` rejects, `authorize` returns true, `unauthorized` returns undefined and `complete` does nothing.
  *
  * Wrapping by hand, such as `{ ...inner, complete }`, drops the methods of a delegate written as a class,
  * and a dropped `authorize` authorizes everyone.
@@ -239,14 +297,48 @@ export class ScenarioDelegateWrapper<Z extends Scenes, Directive = null> impleme
         return delegateNext(this.#wrapped, to, actor, scenario);
     }
 
-    authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U): boolean {
-        return delegateAuthorize(this.#wrapped, actor, domain, usecase);
+    authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U, course: Courses, scene: string): boolean {
+        return delegateAuthorize(this.#wrapped, actor, domain, usecase, course, scene);
+    }
+
+    unauthorized<A extends IActor<NOCARE>, S extends Scenario<Z, Directive>>(actor: A, course: Courses, scene: string, scenario: S): Promise<Context<Z, Directive>> | undefined {
+        return delegateUnauthorized(this.#wrapped, actor, course, scene, scenario);
     }
 
     complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
         delegateComplete(this.#wrapped, withResult);
     }
 }
+
+const hasOwn = (target: object, key: string): boolean => Object.prototype.hasOwnProperty.call(target, key);
+const entryCourses: readonly string[] = ["basics", "alternatives"] satisfies EntryCourses[];
+
+// The authorizations of a scenario are kept outside the instance so that a subclass cannot shadow them.
+const authorizationsStore = new WeakMap<object, Authorizations<Scenes>>();
+
+const listsScene = (granted: unknown, course: string, scene: string): boolean => {
+    if (typeof granted !== "object" || granted === null || !hasOwn(granted, course)) { return false; }
+    const scenes = (granted as Record<string, unknown>)[course];
+    return Array.isArray(scenes) && scenes.includes(scene);
+};
+
+/** A scene is an entry, a scene a usecase may start at, when some kind lists it. Scenes in goals are never entries. */
+const isEntry = (authorizations: Authorizations<Scenes>, course: string, scene: string): boolean => {
+    return entryCourses.includes(course)
+        && Object.keys(authorizations).some(kind => listsScene(authorizations[kind], course, scene));
+};
+
+/**
+ * The check by `static authorizations` (see docs/SPEC.md D-22).
+ * The kind of the actor must be a key. In addition, the scene the usecase starts at must be listed by that kind:
+ * a scene no kind lists cannot be started by anyone. A scene reached in the middle of a flow is only subject to the first check.
+ */
+const authorizedByDeclaration = (authorizations: Authorizations<Scenes> | undefined, actor: IActor<NOCARE>, course: string, scene: string, atStart: boolean): boolean => {
+    const kind: unknown = (actor as { kind?: unknown } | null | undefined)?.kind;
+    if (authorizations === undefined || typeof kind !== "string" || !hasOwn(authorizations, kind)) { return false; }
+    if (!atStart) { return true; }
+    return listsScene(authorizations[kind], course, scene);
+};
 
 // for declaring like "SomeScenario<SomeScenes>", cannot use generics parameters "D extends UsecaseDefinitions, U extends keyof D"
 export class Scenario<Z extends Scenes, Directive = null> {
@@ -272,6 +364,12 @@ export class Scenario<Z extends Scenes, Directive = null> {
         if (scenes === undefined) {
             throw new Error(`${ new.target.name } must declare "static readonly scenes".`);
         }
+        // ... and who may start it as `static readonly authorizations` (see docs/SPEC.md D-22).
+        const authorizations = (new.target as unknown as { authorizations?: Authorizations<Scenes> }).authorizations;
+        if (typeof authorizations !== "object" || authorizations === null) {
+            throw new Error(`${ new.target.name } must declare "static readonly authorizations".`);
+        }
+        authorizationsStore.set(this, authorizations);
         this.keys = {
             basics: new SceneFactory<Z, Basics>(scenes, "basics")
             , alternatives: new SceneFactory<Z, Alternatives>(scenes, "alternatives")
@@ -295,12 +393,17 @@ export class Scenario<Z extends Scenes, Directive = null> {
     }
 
     /**
-     * Determine whether the actor may perform this usecase.
-     * A scenario that does not implement `authorize` imposes no authorization,
-     * so this returns true rather than throwing.
+     * Determine whether the actor may start this usecase at the scene.
+     * The `static authorizations` of the scenario and the `authorize` of the delegate must both pass
+     * (see docs/SPEC.md D-22, D-23). A delegate without `authorize` adds no check.
      */
-    authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U): boolean {
-        return delegateAuthorize(this.delegate, actor, domain, usecase);
+    authorize<A extends IActor<NOCARE>, R extends DomainRequirements, D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(actor: A, domain: D, usecase: U, course: Courses, scene: string): boolean {
+        return authorizedByDeclaration(authorizationsStore.get(this), actor, course, scene, true)
+            && delegateAuthorize(this.delegate, actor, domain, usecase, course, scene);
+    }
+
+    unauthorized<A extends IActor<NOCARE>>(actor: A, course: Courses, scene: string): Promise<Context<Z, Directive>> | undefined {
+        return delegateUnauthorized(this.delegate, actor, course, scene, this);
     }
 
     complete<A extends IActor<NOCARE>, R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(withResult: InteractResult<R, D, U, A, Z, Directive>): void {
@@ -324,6 +427,8 @@ type InteractResultContext<R extends DomainRequirements, D extends keyof R, U ex
         elapsedTimeMs : number;
         performedScenario : Context<Z, Directive>[];
         lastSceneContext : Context<Z, Directive>;
+        /** Set when the run was refused and ended at the goal given by `unauthorized` of the delegate (see docs/SPEC.md D-24). */
+        unauthorized? : true;
     };
     [InteractResultType.failure] : {
         id: string;
@@ -371,6 +476,38 @@ const generateId = (length: number) => {
 
 // Manage currentContext with WeakMap because UsecaseImple instances are frozen.
 const currentContextStore = new WeakMap<object, NOCARE>();
+// Usecases that have left the scene they were created at. Entries are only checked at that scene (see docs/SPEC.md D-22).
+const progressedStore = new WeakSet<object>();
+// Usecases that have been run to an end (a goal, or a truthy directive). They cannot be run again (see docs/SPEC.md D-27).
+const finishedStore = new WeakSet<object>();
+const isEnd = (context: { course?: unknown; directive?: unknown }): boolean => context.course === "goals" || !!context.directive;
+
+/**
+ * Asks the delegate where a refused run ends (see docs/SPEC.md D-24).
+ * Resolves the goal, or rejects with ActorNotAuthorizedToInteractIn: when there is no goal,
+ * when what comes back is not in goals, and when asking fails. Nothing else lets the actor through.
+ */
+const refusedGoal = <Z extends Scenes, Directive, A extends IActor<NOCARE>>(scenario: Scenario<Z, Directive>, actor: A, domain: unknown, usecase: unknown, course: Courses, scene: string): Promise<Context<Z, Directive>> => {
+    const notAuthorized = (cause?: unknown) => new ActorNotAuthorizedToInteractIn(actor, domain, usecase, cause === undefined ? undefined : { cause });
+    let refused: Promise<Context<Z, Directive>> | undefined;
+    try {
+        refused = scenario.unauthorized(actor, course, scene);
+    } catch (error) {
+        return Promise.reject(notAuthorized(error));
+    }
+    if (refused === undefined) {
+        return Promise.reject(notAuthorized());
+    }
+    return Promise.resolve(refused).then(
+        (goal) => {
+            if (typeof goal !== "object" || goal === null || (goal as { course?: unknown }).course !== "goals") {
+                throw notAuthorized(new Error("\"unauthorized\" of the delegate must resolve a scene in goals."));
+            }
+            return goal;
+        }
+        , (error) => { throw notAuthorized(error); }
+    );
+};
 
 export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> {
     readonly id: string;
@@ -404,15 +541,29 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
      * @returns
      */
     progress<User, A extends IActor<User>>(actor: A): Promise<Context<InferScenes<R, D, U>, InferDirective<R, D, U>>> {
-        if (this._scenario.authorize && !this._scenario.authorize(actor, this._domain as Extract<D, string>, this._usecase as Extract<U, string>)) {
-            const err = new ActorNotAuthorizedToInteractIn(actor, this._domain, this._usecase);
-            return Promise.reject(err);
+        const at = this.currentContext as { course: Courses; scene: string };
+        if (!this._authorize(actor, at.course, at.scene)) {
+            return refusedGoal(this._scenario, actor, this._domain, this._usecase, at.course, at.scene)
+                .then(goal => {
+                    this.currentContext = goal;
+                    progressedStore.add(this);
+                    finishedStore.add(this);
+                    return goal;
+                });
         }
         return this._scenario.next(this.currentContext, actor)
             .then(nextScene => {
                 this.currentContext = nextScene;
+                progressedStore.add(this);
+                if (isEnd(nextScene)) { finishedStore.add(this); } else { finishedStore.delete(this); }
                 return nextScene;
             });
+    }
+
+    // The declaration is checked here rather than through Scenario#authorize, because only the usecase knows whether it is at its first scene.
+    private _authorize<A extends IActor<NOCARE>>(actor: A, course: Courses, scene: string): boolean {
+        return authorizedByDeclaration(authorizationsStore.get(this._scenario), actor, course, scene, !progressedStore.has(this))
+            && delegateAuthorize(this._scenario.delegate, actor, this._domain as Extract<D, string>, this._usecase as Extract<U, string>, course, scene);
     }
 
     /**
@@ -426,6 +577,10 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
         actor: A,
         recursiveWrapper?: (recursive: () => Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>>) => Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>>
     ): Promise<InteractResult<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>> {
+        if (finishedStore.has(this)) {
+            // Before the authorization: nothing of a finished usecase runs again (see docs/SPEC.md D-27).
+            return Promise.reject(new Error(`The usecase "${ String(this._domain) }.${ String(this._usecase) }" (${ this.id }) has already been run to its end. Create a new one to run it again.`));
+        }
         const startAt = new Date();
         const InteractResult = new InteractResultFactory<R, D, U, A, InferScenes<R, D, U>, InferDirective<R, D, U>>();
 
@@ -438,14 +593,36 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
             return this._scenario.next(lastScene, actor)
                 .then((nextScene) => {
                     this.currentContext = nextScene;
+                    progressedStore.add(this);
                     scenario.push(nextScene);
                     return recursive(scenario);
                 });
         };
 
-        if (this._scenario.authorize && !this._scenario.authorize(actor, this._domain as Extract<D, string>, this._usecase as Extract<U, string>)) {
-            const err = new ActorNotAuthorizedToInteractIn(actor, this._domain, this._usecase);
-            return Promise.reject(err);
+        const at = this.currentContext as Context<InferScenes<R, D, U>, InferDirective<R, D, U>> & { course: Courses; scene: string };
+        if (!this._authorize(actor, at.course, at.scene)) {
+            // Outside recursiveWrapper, like the authorization itself (see docs/SPEC.md D-24).
+            return refusedGoal(this._scenario, actor, this._domain, this._usecase, at.course, at.scene)
+                .then((goal) => {
+                    const endAt = new Date();
+                    const result = InteractResult.success({
+                        id: this.id
+                        , actor
+                        , domain: this._domain
+                        , usecase : this._usecase
+                        , startAt
+                        , endAt
+                        , elapsedTimeMs : (endAt.getTime() - startAt.getTime())
+                        , performedScenario : [at, goal]
+                        , lastSceneContext : goal
+                        , unauthorized : true
+                    });
+                    this.currentContext = goal;
+                    progressedStore.add(this);
+                    finishedStore.add(this);
+                    this._scenario.complete(result);
+                    return result;
+                });
         }
         const scenario: Context<InferScenes<R, D, U>, InferDirective<R, D, U>>[] = [this.currentContext];
         const execRecursion = () => recursive(scenario)
@@ -464,6 +641,7 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                     , performedScenario
                     , lastSceneContext
                 });
+                finishedStore.add(this);
                 if (this._scenario.complete) { this._scenario.complete(result); }
                 return result;
             })
@@ -488,7 +666,17 @@ export class UsecaseImple<R extends DomainRequirements, D extends keyof R, U ext
                 return result;
             });
         if (recursiveWrapper) {
-            return recursiveWrapper(execRecursion);
+            // The wrapper must call recursive exactly once (see docs/SPEC.md D-26).
+            let called = false;
+            const once = () => {
+                if (called) { return Promise.reject(new Error("recursive was called more than once by recursiveWrapper.")); }
+                called = true;
+                return execRecursion();
+            };
+            return recursiveWrapper(once).then((result) => {
+                if (!called) { throw new Error("recursive was not called by recursiveWrapper."); }
+                return result;
+            });
         } else {
             return execRecursion();
         }
@@ -519,7 +707,7 @@ type ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends 
  * to be executed.
  */
 type TypedScenarioConstructor<R extends DomainRequirements, D extends keyof R, U extends keyof R[D]> =
-    (new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) & { readonly scenes: InferScenes<R, D, U> };
+    (new (domain: D, usecase: U, id: string) => Scenario<InferScenes<R, D, U>, InferDirective<R, D, U>>) & { readonly scenes: InferScenes<R, D, U>; readonly authorizations: Authorizations<Scenes> };
 
 const createUsecase = <R extends DomainRequirements, D extends keyof R, U extends keyof R[D]>(domain: D, usecase: U, course: Courses, scene: string, context: object, id: string, scenario: TypedScenarioConstructor<R, D, U>): Usecase<R, D, U> => {
     const s = new scenario(domain, usecase, id);
@@ -527,7 +715,6 @@ const createUsecase = <R extends DomainRequirements, D extends keyof R, U extend
     return Object.freeze(Object.assign(usecaseImple, { "domain": domain, "name" : usecase, scene, course })) as Usecase<R, D, U>;
 };
 
-const hasOwn = (target: object, key: string): boolean => Object.prototype.hasOwnProperty.call(target, key);
 const courses: readonly string[] = ["basics", "alternatives", "goals"] satisfies Courses[];
 
 const ScenarioFactory = class ScenarioFactory<R extends DomainRequirements, D extends keyof R, U extends keyof R[D], C extends Courses> {
@@ -613,7 +800,8 @@ export type Robustive<R extends DomainRequirements> = Record<"keys", DomainKeys<
 
 /**
  * Creates a usecase from names that are only known at runtime, such as the segments of a request path
- * (see docs/SPEC.md D-18). Returns `undefined` unless all four names are declared.
+ * (see docs/SPEC.md D-18). Returns `undefined` unless all four names are declared
+ * and the scene is an entry in the `static authorizations` of the scenario (see docs/SPEC.md D-22).
  * The associated values are copied into the first context as they are: the caller must drop
  * `directive` from untrusted input and validate the values in `delegate.next`.
  *
@@ -626,9 +814,9 @@ export type UsecaseFrom<R extends DomainRequirements> = (domain: string, usecase
  * Makes the delegate of the usecase that `usecaseFrom` creates. It is generic over the domain and the usecase,
  * so the compiler checks that the delegate matches the scenes and the directive of every usecase.
  *
- * `usecaseFrom` guarantees the order: it checks all four names (domain, usecase, course and scene) first,
- * creates the usecase, and only then calls this function, once, with the domain and the usecase it has found
- * in the requirements. If any of the names is not declared, it returns `undefined` without calling it.
+ * `usecaseFrom` guarantees the order: it checks all four names (domain, usecase, course and scene)
+ * and that the scene is an entry first, creates the usecase, and only then calls this function, once, with the domain and the usecase it has found
+ * in the requirements. If any of the names is not declared, or the scene is not an entry, it returns `undefined` without calling it.
  * So it is safe to look up a table of your own with the names as they are.
  */
 export type DelegateProvider<R extends DomainRequirements> = <D extends StringKeyof<R>, U extends StringKeyof<R[D]>>(domain: D, usecase: U) => IScenarioDelegate<InferScenes<R, D, U>, InferDirective<R, D, U>>;
@@ -678,6 +866,9 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             // The names are only known at runtime, so the concrete scenes type cannot be recovered here.
             const scenario = requirements[domain][usecase] as TypedScenarioConstructor<R, NOCARE, NOCARE>;
             if (!courses.includes(course) || !hasOwn(scenario.scenes[course as Courses], scene)) { return undefined; }
+            // Names come from outside here, so only a scene declared as an entry can be started (see docs/SPEC.md D-22).
+            const authorizations: unknown = scenario.authorizations;
+            if (typeof authorizations !== "object" || authorizations === null || !isEntry(authorizations as Authorizations<Scenes>, course, scene)) { return undefined; }
             const withValues = (typeof associatedValues === "object" && associatedValues !== null) ? associatedValues : {};
             const context = { ...withValues, scene, course };
             const created = createUsecase<R, NOCARE, NOCARE>(domain, usecase, course as Courses, scene, context, id ?? generateId(8), scenario);
@@ -695,17 +886,36 @@ export const Robustive = class _Robustive<R extends DomainRequirements> {
             }
         });
     }
-} as new <R extends DomainRequirements>(requirements: R & ConsistentRequirements<R>) => Robustive<R>;
+} as new <R extends DomainRequirements>(requirements: R & DeclaredAuthorizations<R> & ConsistentRequirements<R>) => Robustive<R>;
 
 /**
  * Rejects a Scenario whose `static scenes` disagrees with the `Z` of `Scenario<Z>` (see docs/SPEC.md D-17),
+ * a Scenario whose `static authorizations` names a scene that is not in those scenes (see docs/SPEC.md D-22),
  * and a domain named after a member of Robustive (see docs/SPEC.md D-18):
  * such an entry collapses to `never`, so the requirements no longer type-check.
+ * A Scenario without `static authorizations` is asked for one, so that the error names the missing property.
  */
 export type ConsistentRequirements<R extends DomainRequirements> = {
     [D in keyof R]: D extends ReservedDomainNames ? never : {
-        [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U> } ? R[D][U] : never
+        [U in keyof R[D]]: R[D][U] extends { readonly scenes: InferScenes<R, D, U> }
+            ? R[D][U] extends { readonly authorizations: Authorizations<InferScenes<R, D, U>> } ? R[D][U] : { readonly authorizations: Authorizations<InferScenes<R, D, U>> }
+            : never
     }
+};
+
+/** The scenarios of the requirements that lack `static authorizations`, as "domain.usecase". */
+export type ScenariosWithoutAuthorizations<R extends DomainRequirements> = {
+    [D in StringKeyof<R>]: {
+        [U in StringKeyof<R[D]>]: R[D][U] extends { readonly authorizations: object } ? never : `${ D }.${ U }`
+    }[StringKeyof<R[D]>]
+}[StringKeyof<R>];
+
+/**
+ * Asks for an impossible property when a scenario lacks `static authorizations`,
+ * so that the compiler error lists all of them at once instead of the first one only (see docs/SPEC.md D-22).
+ */
+type DeclaredAuthorizations<R extends DomainRequirements> = {
+    readonly [K in ScenariosWithoutAuthorizations<R> as `static authorizations is missing in ${ K }`]: never
 };
 
 export type AllUsecases<R extends DomainRequirements, D extends keyof R> = {
@@ -719,7 +929,7 @@ export type AllUsecasesOverDomain<R extends DomainRequirements> = {
 }[keyof R];
 
 export class ActorNotAuthorizedToInteractIn<A extends IActor<NOCARE>, Domain, Usecase> extends Error {
-    constructor(actor: A, domain: Domain, usecase: Usecase) {
-        super(`The actor "${ actor.constructor.name }" is not authorized to interact on usecase "${ String(usecase) }" of domain "${ String(domain) }".`);
+    constructor(actor: A, domain: Domain, usecase: Usecase, options?: ErrorOptions) {
+        super(`The actor "${ actor.constructor.name }" is not authorized to interact on usecase "${ String(usecase) }" of domain "${ String(domain) }".`, options);
     }
 }
