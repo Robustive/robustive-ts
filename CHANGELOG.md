@@ -4,7 +4,7 @@ All notable changes to `@robustive/robustive-ts` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), with two exceptions: 1.3.0 and 1.5.0 contain breaking changes. Versions before 1.2.0 were distributed through GitHub Packages and are not listed here.
 
-## [1.5.0] - 2026-12-21
+## [1.5.0] - 2026-12-23
 
 This release contains breaking changes although it is a minor version, for the same reason as 1.3.0. It moves authorization from the actor to a declaration on each scenario.
 

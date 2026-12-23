@@ -1,6 +1,6 @@
 # TASK TREE — robustive-ts
 
-最終更新: 2026-12-21
+最終更新: 2026-12-23
 
 作業の現在地。タスクの状態が変わったら、そのターンのうちにここを更新する。
 
@@ -13,7 +13,7 @@
 
 ## 現在のフォーカス
 
-T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も、そのあと入れた型の変更（T-18.11c）の確認（T-18.11d）も、3 者とも済んだ。push・PR・タグ（T-18.12）は、利用者の指示で行う。
+T-18（entry ごとの actor チェック、1.5.0）。実装とテストは済み、ブランチ `feature/authorizations` にある。Inspector と robustive-harness-ts のローカルでの確認（T-18.11）のあと、Inspector の提案で開始のルールを変えた（T-18.11a。開始の scene は必ず列挙が要る）。変えた形での確認（T-18.11b）も、そのあと入れた型の変更（T-18.11c）の確認（T-18.11d）も、3 者とも済んだ。PR #9 は 2026-12-23 に master へマージ済み（`1a63dd5`）。`v1.5.0` タグ（T-18.12）は、利用者の指示で行う。
 
 ## マイルストーン 1: 土台の立て直し
 
@@ -138,7 +138,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
   - [x] T-17.8 PR #8 を作り、利用者がマージ（2026-12-16）。利用者の指示で、master（`2bd1e7b`）に `v1.4.0` タグを打って push
   - [x] T-17.9 公開を確認: publish ワークフローは全ステップ成功。npm の `versions` は 1.2.0 / 1.3.0 / 1.4.0、`latest` は 1.4.0。GitHub Release `v1.4.0` が自動で作られ Latest になった
   - [x] T-17.10 robustive-java のセッションへ、返事（`docs/handoff/scenario-delegate-wrapper.md`）の場所と要点を知らせた（2026-12-16、利用者の指示）
-- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**実装済み（ブランチ `feature/authorizations`）。未公開。利用側のローカルでの確認待ち**
+- [ ] **T-18** entry ごとの actor チェックを `authorize` に寄せる（Inspector と prototype-boilerplate からの提案、2026-12-18）。**実装済み（master にマージ済み、`1a63dd5`）。未公開（`v1.5.0` タグ待ち）**
   - [x] T-18.1 2 つの提案を読み、Inspector の 5 問に回答（2026-12-18）
   - [x] T-18.2 ライブラリ側から見た Step 1 / Step 2 を `docs/proposal/v1_5_0_entry-actors-in-authorize.md` にまとめた。決まったこと（利用者、2026-12-18）: 1.5.0・breaking change 可／actor は `readonly kind` を持つ／テーブルは kind が key で、Scenario class の `static`
   - [x] T-18.3 Inspector と robustive-harness-ts の回答を受け取り、proposal の 7 節に記録（2026-12-18）
@@ -171,7 +171,7 @@ GitHub Packages に v1.1.5 まで出していた実装に対して、検証・�
     - Inspector: 型検査・lint エラー 0、テスト 3,154 件が全部通過。確かめていないのは、ブラウザと起動したサーバーでの動き、画面（`.vue`）が同じ Usecase を取っておいて 2 回 `trigger` に渡す所が無いか
     - prototype-boilerplate: 型検査エラー 0、テストは 1,040 件通過・1 件失敗（前からの、無関係の 1 本）。`trigger` を呼ぶ所は、どれもその場で Usecase を作っている
     - robustive-harness-ts: ツールの作るコードには当たらない（読んで確認。実行はしていない）
-  - [ ] T-18.12 マージ、`v1.5.0` タグ（利用者の指示を待つ。PR は #9、2026-12-19 に作成）。タグを打つ日が変わるなら、`CHANGELOG.md` の日付を直す
+  - [ ] T-18.12 マージ、`v1.5.0` タグ。PR #9 は 2026-12-23 に利用者が squash マージした（`1a63dd5`）。`CHANGELOG.md` の日付を 2026-12-23 に直した。タグは利用者の指示を待つ。タグを打つ日が変わるなら、日付をもう一度直す
 - [ ] **T-12** Proxy を plain object に置き換える → SPEC D-1（追記）, D-17
   - T-11 でシーン名が実行時に列挙できるようになったので、`SceneFactory` / `ContextFactory` / `ScenarioFactory` を `Object.keys(scenes[course])` から組んだ通常のオブジェクトにできる。`Robustive` / `UsecaseSelector` も `requirements` から同様に組める
   - 効果: D-1 の型注釈とクラス実装の二重管理が解消。任意キーに関数を返すことによる thenable 誤認（`then` / `toJSON` で throw する歪み）も消える
